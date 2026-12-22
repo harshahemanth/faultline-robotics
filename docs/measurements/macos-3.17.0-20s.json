@@ -1,0 +1,20 @@
+{
+  "platform": "macOS-26.7.3-arm64-arm-64bit-Mach-O",
+  "python": "3.13.9",
+  "mujoco": "3.17.0",
+  "repeats": 10,
+  "integrations": 10000,
+  "simulated_seconds": 20.0,
+  "first_violation_step": 170,
+  "median_ms": {
+    "stationary_physics": 33.952,
+    "setup_settle_transfer_capture": 97.241,
+    "save_load": 4.868,
+    "score": 1.147,
+    "transfer_through_score": 103.228
+  },
+  "stationary_physics_steps_per_second": 294537,
+  "transfer_through_score_steps_per_second": 96873,
+  "process_peak_rss_mib": 167.2,
+  "bundle_bytes": 600165
+}

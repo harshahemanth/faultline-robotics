@@ -1,0 +1,28 @@
+{
+  "platform": "macOS-26.7.3-arm64-arm-64bit-Mach-O",
+  "mujoco": "3.17.0",
+  "bump": {
+    "reference_shape": [
+      1501,
+      83
+    ],
+    "verdict": "FAIL",
+    "first_violation_step": 170,
+    "reruns": 20,
+    "bit_identical": 20,
+    "max_absolute_state_difference": 0.0,
+    "report_changes": 0
+  },
+  "lift": {
+    "reference_shape": [
+      1501,
+      83
+    ],
+    "verdict": "PASS",
+    "first_violation_step": null,
+    "reruns": 20,
+    "bit_identical": 20,
+    "max_absolute_state_difference": 0.0,
+    "report_changes": 0
+  }
+}

@@ -1,0 +1,45 @@
+#!/usr/bin/env bash
+# Keep scoring, evidence upload, and the final exit code as separate action steps.
+set -euo pipefail
+work=$(mktemp -d "$RUNNER_TEMP/faultline.XXXXXXXX")
+runner=python
+if [[ "$INSTALL" == true ]]; then
+  python -m venv "$work/venv"
+  runner="$work/venv/bin/python"
+  "$runner" -m pip install --disable-pip-version-check "$GITHUB_ACTION_PATH"
+elif [[ "$INSTALL" != false ]]; then
+  echo "install must be true or false" >&2
+  exit 2
+fi
+args=(compare --gate "$RULE" --min-pairs "$MINIMUM" --out "$work/report")
+if [[ -n "$CLIP" ]]; then
+  args+=(--clip "$CLIP")
+fi
+status=0
+"$runner" -I -m faultline_robotics.cli "${args[@]}" -- "$BASELINE" "$CANDIDATE" || status=$?
+if [[ ! -s "$work/report/comparison.json" ]]; then
+  echo "Faultline did not produce a comparison. Check the paths and input format." >&2
+  exit 2
+fi
+cat "$work/report/summary.md" >> "$GITHUB_STEP_SUMMARY"
+{
+  echo "report=$work/report"
+  echo "status=$status"
+  "$runner" -I - "$work/report/comparison.json" <<'PY'
+import json
+import sys
+
+with open(sys.argv[1], encoding="utf-8") as stream:
+    report = json.load(stream)
+counts = {**report["counts"], "paired": report["paired"], "total": report["total"]}
+for row in report["cases"]:
+    if row.get("problem"):
+        continue
+    side = "candidate" if row["candidate"]["first_observed"] else "baseline"
+    if event := row[side]["first_observed"]:
+        counts.update(side=side, step=event["step"], seconds=event["seconds"])
+        break
+print("verdict=" + report["verdict"])
+print("counts=" + json.dumps(counts, allow_nan=False, separators=(",", ":")))
+PY
+} >> "$GITHUB_OUTPUT"

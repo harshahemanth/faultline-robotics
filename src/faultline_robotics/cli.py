@@ -1,0 +1,275 @@
+"""Command-line entry point for generating and rescoring trace bundles."""
+
+import argparse
+import json
+import shlex
+import sys
+from dataclasses import asdict
+from importlib.metadata import PackageNotFoundError, version
+from importlib.resources import files
+from importlib.util import find_spec
+from pathlib import Path
+
+import pyarrow as pa
+
+from . import libero, reporting, sweep
+from .controllers import CONTROLLERS
+from .demo import CASES, example, paired_demo
+from .scoring import Outcome, Report, score
+from .trace import load, save
+
+
+def _millimeters(meters: float) -> str:
+    if 0 < meters < 1e-6:
+        return "<0.001 mm"
+    return f"{meters * 1000:.6g} mm"
+
+
+def main(argv=None) -> int:
+    parser = argparse.ArgumentParser(
+        prog="faultline-robotics",
+        description="Check task completion and unwanted object motion in simulation.",
+        epilog="Try faultline-robotics demo to generate a comparison and an offline HTML report.",
+    )
+    try:
+        release = version("faultline-robotics")
+    except PackageNotFoundError:
+        release = "source checkout"
+    parser.add_argument("--version", action="version", version=f"faultline-robotics {release}")
+    commands = parser.add_subparsers(dest="command", required=True)
+    init = commands.add_parser(
+        "init",
+        help="copy an editable MuJoCo comparison into the current directory",
+        description="Write mujoco_pair.py without overwriting an existing file. "
+        "Run the example with the sim extra installed.",
+    )
+    init.add_argument(
+        "path",
+        type=Path,
+        nargs="?",
+        default=Path("mujoco_pair.py"),
+        help="new Python file (default: mujoco_pair.py)",
+    )
+    reporting.add_compare(commands)
+    sweep.add_sweep(commands)
+    web = commands.add_parser("serve", help="run the comparison dashboard and queue")
+    web.add_argument("--root", type=Path, required=True, help="trusted recording directory")
+    web.add_argument(
+        "--db", type=Path, help="workspace history (defaults to runs/faultline-<id>.sqlite3)"
+    )
+    web.add_argument("--host", default="127.0.0.1")
+    web.add_argument("--port", type=int, default=8765)
+    web.add_argument("--workers", type=int, default=2, help="parallel case comparisons per job")
+    web.add_argument(
+        "--allow-sim",
+        action="store_true",
+        help="allow built-in MuJoCo sweeps and writes under root/generated",
+    )
+    agent = commands.add_parser("mcp", help="serve a local recording workspace over MCP stdio")
+    agent.add_argument("--root", type=Path, required=True, help="trusted recording directory")
+    agent.add_argument(
+        "--allow-sim",
+        action="store_true",
+        help="enable built-in MuJoCo runs and new test directories",
+    )
+    recording = "recording directory containing manifest.json or libero.json"
+    output = "new output directory (must not already exist)"
+    statuses = (
+        "Exit 0 for PASS, 1 for FAIL or 2 for insufficient data or an error. "
+        "With --json, a scored episode produces a report. Errors go to stderr."
+    )
+    demo = commands.add_parser(
+        "demo",
+        help="try a synthetic comparison or write one recording without MuJoCo",
+        description="Run with no arguments to create faultline-demo/ with two recordings "
+        "and an offline report. Use 'demo pair OUTPUT' to choose a different directory "
+        "or 'demo transient OUTPUT' to save a single recording.",
+    )
+    demo.add_argument("case", choices=("pair", *CASES), nargs="?", default="pair")
+    demo.add_argument("path", type=Path, metavar="OUTPUT", nargs="?", help=output)
+    sim = commands.add_parser(
+        "simulate",
+        help="record a scripted MuJoCo transfer on CPU",
+        description="Run a tabletop controller and save a recording for export-test.",
+    )
+    sim.add_argument("case", choices=CONTROLLERS)
+    sim.add_argument("path", type=Path, metavar="OUTPUT", help=output)
+    export = commands.add_parser(
+        "export-test",
+        help="turn a scripted tabletop recording into a pytest test",
+        description="Verify the original tabletop run and export its start and assertions.",
+    )
+    export.add_argument(
+        "recording",
+        type=Path,
+        metavar="RECORDING",
+        help="directory from simulate with start.json",
+    )
+    export.add_argument("path", type=Path, metavar="OUTPUT", help=output)
+    rerun = commands.add_parser(
+        "rerun",
+        help="evaluate a tabletop controller from a saved start",
+        description="Restore the tabletop state, compute fresh actions and save a new trace.",
+        epilog=statuses,
+    )
+    rerun.add_argument(
+        "test", type=Path, metavar="TEST", help="directory from export-test with start.json"
+    )
+    rerun.add_argument("path", type=Path, metavar="OUTPUT", help=output)
+    rerun.add_argument(
+        "--controller", choices=CONTROLLERS, help="defaults to the original controller"
+    )
+    view = commands.add_parser(
+        "inspect",
+        help="view a recorded episode offline",
+        description="Print a report. A readable episode exits 0 even when its verdict is FAIL.",
+        epilog="Use rescore to make a failing verdict fail a CI job.",
+    )
+    view.add_argument("path", type=Path, metavar="RECORDING", help=recording)
+    grade = commands.add_parser(
+        "rescore",
+        help="score an existing recording and set CI exit status",
+        description="Recompute a verdict from saved samples and rules without running a policy.",
+        epilog=statuses,
+    )
+    grade.add_argument("path", type=Path, metavar="RECORDING", help=recording)
+    for command in (grade, rerun):
+        command.add_argument("--json", action="store_true", help="print the report as JSON")
+    args = parser.parse_args(argv)
+    try:
+        if args.command == "init":
+            template = (files("faultline_robotics") / "mujoco_pair.py").read_bytes()
+            try:
+                with args.path.open("xb") as output_file:
+                    output_file.write(template)
+            except FileExistsError:
+                print(f"{args.path} already exists. Choose a new file.", file=sys.stderr)
+                return 2
+            except OSError as error:
+                print(f"Cannot write {args.path} ({error.strerror})", file=sys.stderr)
+                return 2
+            print(f"Wrote {args.path}.")
+            if find_spec("mujoco") is None:
+                constraint = f"=={release}" if release != "source checkout" else ""
+                print(
+                    f"Install MuJoCo with python -m pip install 'faultline-robotics[sim]{constraint}'"
+                )
+            print(f"Run python {shlex.quote(str(args.path))} runs/route")
+            return 0
+        if args.command == "compare":
+            return reporting.run_compare(args)
+        if args.command == "sweep":
+            return sweep.command(args)
+        if args.command == "serve":
+            from .server import serve
+
+            serve(args)
+            return 0
+        if args.command == "mcp":
+            from .mcp_server import create_server
+
+            create_server(args.root, allow_sim=args.allow_sim).run(transport="stdio")
+            return 0
+        if args.command == "demo":
+            if args.case == "pair":
+                return paired_demo(args.path or Path("faultline-demo"))
+            if args.path is None:
+                demo.error("An OUTPUT directory is required for a single recording")
+            save(example(args.case), args.path)
+        elif args.command in ("simulate", "export-test", "rerun"):
+            try:
+                from . import regression
+            except ImportError as error:
+                print(
+                    f"MuJoCo unavailable ({error}). Install the sim extra with "
+                    "python -m pip install 'faultline-robotics[sim]' "
+                    "or use '.[sim]' from the checkout.",
+                    file=sys.stderr,
+                )
+                return 2
+            if args.command == "export-test":
+                test_file = regression.export_test(args.recording, args.path)
+                print(f"Wrote {test_file}")
+                return 0
+            if args.command == "rerun":
+                regression.rerun(args.test, controller=args.controller, output=args.path)
+            else:
+                regression.record(args.case, args.path)
+        report: Report
+        if (args.path / "libero.json").is_file():
+            if (args.path / "manifest.json").exists():
+                raise ValueError("Cannot mix tabletop and LIBERO manifests")
+            report = libero.rescore(args.path)
+            source = "libero_object/0"
+            dt = libero.DT
+            neighbor = report.first_body
+            counts = f"{report.physics_samples} physics samples, {report.controls} controls"
+        else:
+            trace = load(args.path)
+            report = score(trace)
+            source = trace.source
+            dt = trace.scenario.dt
+            neighbor = trace.scenario.neighbor
+            counts = f"{len(trace.samples)}/{trace.scenario.steps} physics samples"
+    except ImportError as error:
+        extra = {"serve": "server", "sweep": "sim"}.get(args.command, args.command)
+        print(
+            f"Optional dependency unavailable ({error}). Install the {extra} extra"
+            " and the sim extra for MuJoCo.",
+            file=sys.stderr,
+        )
+        return 2
+    except (
+        OSError,
+        ValueError,
+        TypeError,
+        KeyError,
+        OverflowError,
+        pa.ArrowException,
+    ) as error:
+        print(f"Cannot process recording: {error}", file=sys.stderr)
+        return 2
+
+    if getattr(args, "json", False):
+        print(
+            json.dumps(
+                {"source": source, "verdict": report.verdict, **asdict(report)},
+                allow_nan=False,
+            )
+        )
+    else:
+        print(f"{source}  |  {counts}")
+        print(
+            f"Completion {report.completion}  |  Constraint {report.constraint}  |  Verdict {report.verdict}"
+        )
+        if event := report.first_observed:
+            print(f"First observed violation at step {event.step} ({event.step * dt:.4f} s)")
+            print(f"{neighbor} {event.rule} = {event.value:.6g} > {event.limit:.6g}")
+        if isinstance(report, libero.LiberoReport):
+            if report.first_control is not None:
+                print(f"Control interval {report.first_control} (zero-based)")
+            if peak := report.max_displacement:
+                last = "unavailable" if peak.last_m is None else _millimeters(peak.last_m)
+                print(
+                    f"{peak.body} peak displacement {_millimeters(peak.peak_m)} "
+                    f"at step {peak.step}, last sample {last}"
+                )
+            if motion := report.task_motion:
+                seconds = report.controls * libero.INTERVAL * dt
+                if report.completion == Outcome.PASS:
+                    print(f"LIBERO reported success at {seconds:.2f} s")
+                else:
+                    print(f"No LIBERO success by the {seconds:.2f} s time limit")
+                print(
+                    f"Peak target rise {_millimeters(motion.peak_rise_m)}  |  "
+                    f"Gripper close commands {motion.close_commands}/{report.controls}"
+                )
+        for issue in report.issues:
+            print(f"Data quality: {issue}")
+    if args.command in ("rescore", "rerun"):
+        return {Outcome.PASS: 0, Outcome.FAIL: 1, Outcome.INSUFFICIENT_DATA: 2}[report.verdict]
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

@@ -1,0 +1,328 @@
+"""Read the original physics samples. Cached reports never establish a verdict."""
+
+import hashlib
+import json
+import math
+import re
+from dataclasses import asdict, dataclass
+from pathlib import Path
+
+import numpy as np
+import pyarrow.parquet as pq
+
+from . import libero
+from .scoring import Outcome, Report, score
+from .trace import NEIGHBOR_XYZ, load
+
+DATA_FILES = (
+    "manifest.json",
+    "states.parquet",
+    "context.json",
+    "start.json",
+    "libero.json",
+    "poses.parquet",
+    "actions.parquet",
+)
+
+
+def check_files(path: Path) -> None:
+    if path.is_symlink() or any((path / name).is_symlink() for name in DATA_FILES):
+        raise ValueError("Symbolic links are not accepted in recording bundles")
+    if (path / "manifest.json").exists() and (path / "libero.json").exists():
+        raise ValueError("Cannot mix tabletop and LIBERO manifests")
+    if any((path / name).exists() and not (path / name).is_file() for name in DATA_FILES):
+        raise ValueError("Expected regular files in a recording bundle")
+
+
+def _digest(obj):
+    return hashlib.sha256(json.dumps(obj, sort_keys=True, allow_nan=False).encode()).hexdigest()
+
+
+@dataclass(frozen=True)
+class Identity:
+    family: str
+    runtime: str
+    scene: str
+    start: str
+    policy: str
+    engine: str
+    reset: str | None = None
+
+    def describe(self):
+        return asdict(self)
+
+
+def _sample_curve(steps, values, buckets, event=None):
+    """Retain extrema and the first offending step, without resampling the clock."""
+    indices = {0, len(values) - 1}
+    if event:
+        indices.update(np.flatnonzero(steps == event.step)[:1])
+    finite = np.flatnonzero(np.isfinite(values))
+    for block in np.array_split(finite, min(buckets, len(finite)) or 1):
+        if len(block):
+            indices.add(int(block[values[block].argmax()]))
+            indices.add(int(block[values[block].argmin()]))
+    return [_point(steps, values, i) for i in sorted(indices)]
+
+
+def _point(steps, values, index):
+    return [
+        int(steps[index]) if np.isfinite(steps[index]) else None,
+        round(float(values[index]), 7) if np.isfinite(values[index]) else None,
+    ]
+
+
+@dataclass
+class Evidence:
+    report: Report
+    dt: float
+    body: str
+    steps: np.ndarray
+    mm: np.ndarray
+    limit_mm: float
+    identity: Identity | None
+    control_interval: int
+    lift_mm: np.ndarray | None = None
+
+    @property
+    def complete(self) -> bool:
+        return not self.report.issues and Outcome.INSUFFICIENT_DATA not in (
+            self.report.completion,
+            self.report.constraint,
+        )
+
+    def window(self, step=None, radius=10):
+        if type(radius) is not int or not 0 <= radius <= 100:
+            raise ValueError("radius must be from 0 to 100")
+        if step is None:
+            event = self.report.first_observed
+            step = (
+                event.step
+                if event
+                else int(self.steps[-1])
+                if len(self.steps) and np.isfinite(self.steps[-1])
+                else 0
+            )
+        if type(step) is not int or step < 0:
+            raise ValueError("step must be a nonnegative integer")
+        pick = np.flatnonzero((self.steps >= step - radius) & (self.steps <= step + radius))
+        return [_point(self.steps, self.mm, i) for i in pick[: 2 * radius + 1]]
+
+    def summary(self, *, samples: int = 0) -> dict:
+        report = self.report
+        event = report.first_observed
+        first = (
+            None
+            if not event
+            else {
+                **asdict(event),
+                "body": self.body,
+                "seconds": round(event.step * self.dt, 9),
+                "control": (event.step - 1) // self.control_interval,
+            }
+        )
+        finite = np.flatnonzero(np.isfinite(self.mm))
+        peak = int(finite[self.mm[finite].argmax()]) if len(finite) else None
+        data = {
+            "verdict": report.verdict,
+            "completion": report.completion,
+            "constraint": report.constraint,
+            "issues": list(report.issues),
+            "first_observed": first,
+            "body": self.body,
+            "dt": self.dt,
+            "samples": len(self.steps),
+            "limit_mm": self.limit_mm,
+            "peak_mm": float(self.mm[peak]) if peak is not None else None,
+            "peak_step": int(self.steps[peak]) if peak is not None else None,
+            "last_mm": _point(self.steps, self.mm, -1)[1] if len(self.mm) else None,
+            "control_interval": self.control_interval,
+        }
+        if isinstance(report, libero.LiberoReport) and report.task_motion:
+            task = report.task_motion
+            data["task"] = {
+                "target": libero.BODIES[0],
+                "controls": report.controls,
+                "elapsed_s": round(report.controls * libero.INTERVAL * self.dt, 9),
+                "peak_rise_mm": task.peak_rise_m * 1000,
+                "close_commands": task.close_commands,
+                "first_close_control": task.first_close_control,
+            }
+            if samples and self.lift_mm is not None and len(self.lift_mm):
+                data["lift"] = _sample_curve(self.steps, self.lift_mm, samples)
+        if samples and len(self.steps):
+            data["movement"] = _sample_curve(self.steps, self.mm, samples, event)
+        return data
+
+
+def _motion(table, columns):
+    xyz = np.array([table[k].to_numpy() for k in columns]).T
+    if not len(xyz):
+        return np.empty(0)
+    with np.errstate(invalid="ignore", over="ignore"):
+        return 1000 * np.hypot.reduce(xyz - xyz[0], axis=1)
+
+
+def _initial(table):
+    if len(table) == 0 or table["step"].null_count or table["step"][0].as_py() != 0:
+        raise ValueError("Missing step zero")
+    return _digest([table.column(i)[0].as_py() for i in range(1, table.num_columns)])
+
+
+def _required(obj, fields):
+    if not isinstance(obj, dict) or any(
+        not isinstance(obj.get(k), str) or not obj[k].strip() for k in fields
+    ):
+        raise ValueError(f"Missing environment identity. Require {', '.join(fields)}")
+    return {k: obj[k] for k in fields}
+
+
+def _libero_identity(path, rows):
+    run = json.loads((path / "libero.json").read_text())["run"]
+    _required(
+        run, ("platform", "weights_sha256", "policy", "initial_state_sha256", "action_mode")
+    )
+    if any(type(run.get(k)) is not int or run[k] < 0 for k in ("seed", "reset_index")):
+        raise ValueError("Missing reset index or seed")
+    runtime = run.get("versions", run)
+    engine = _required(runtime, ("mujoco", "robosuite", "numpy", "torch"))
+    if "versions" in run:
+        _required(runtime, ("python_sim", "python_model"))
+        engine = runtime
+    else:
+        engine.update(_required(run, ("python", "python_train")))
+    scene = _required(run, ("bddl_sha256", "starts_sha256", "libero_source", "lerobot_source"))
+    scene.update(action_mode=run["action_mode"], instruction=run.get("instruction"))
+    if not all(
+        re.fullmatch("[0-9a-f]{64}", run[key])
+        for key in ("initial_state_sha256", "weights_sha256", "starts_sha256", "bddl_sha256")
+    ):
+        raise ValueError("Invalid state or checkpoint identifier")
+    if run["initial_state_sha256"] in run.get("train_initial_states", []):
+        raise ValueError("Evaluation start overlaps the recorded training set")
+    if type(run.get("quiet_steps")) is not int or run["quiet_steps"] < 25:
+        raise ValueError("Missing settling evidence")
+    policy = run["weights_sha256"]
+    if "camera_condition" in run:
+        _required(run, ("camera_condition",))
+        if (
+            "initial_robot_state" not in run
+            or np.asarray(run["initial_robot_state"], dtype=float).shape != (8,)
+            or not np.isfinite(np.asarray(run["initial_robot_state"], dtype=float)).all()
+        ):
+            raise ValueError("Missing initial robot state")
+        policy += "/" + run["camera_condition"]
+    return Identity(
+        "libero",
+        _digest([run["platform"], engine]),
+        _digest(scene),
+        _digest(
+            [
+                run["initial_state_sha256"],
+                run["seed"],
+                run["reset_index"],
+                run.get("initial_robot_state"),
+                _initial(rows),
+            ]
+        ),
+        policy,
+        "MuJoCo " + engine["mujoco"],
+        run["initial_state_sha256"],
+    )
+
+
+def _trace_identity(path, trace):
+    scenario = asdict(trace.scenario)
+    initial = _initial(trace.samples)
+    if (path / "start.json").is_file():
+        if (path / "context.json").exists():
+            raise ValueError("Conflicting execution contexts")
+        raw = json.loads((path / "start.json").read_text())
+        _required(raw, ("sha256", "controller", "scene_sha256"))
+        signature = raw.pop("sha256")
+        payload = json.dumps(raw, indent=2, sort_keys=True, allow_nan=False) + "\n"
+        if (
+            signature != hashlib.sha256(payload.encode()).hexdigest()
+            or raw["schema"] != "faultline.tabletop/1"
+        ):
+            raise ValueError("Invalid tabletop starting state")
+        if _digest(raw["scenario"]) != _digest(scenario):
+            raise ValueError("Tabletop scenario changed")
+        policy = raw.pop("controller")
+        engine = raw.pop("engine")
+        _required(engine, ("mujoco", "system", "machine"))
+        state = raw.pop("initial_state")
+        if (
+            not isinstance(state, list)
+            or not state
+            or not all(type(v) is float and math.isfinite(v) for v in state)
+        ):
+            raise ValueError("Invalid integration state")
+        if trace.source != f"mujoco/{engine['mujoco']}/scripted/{policy}":
+            raise ValueError("Controller or simulator does not match the trace")
+        return Identity(
+            "tabletop",
+            _digest(engine),
+            _digest(raw),
+            _digest([state, initial]),
+            policy,
+            "MuJoCo " + engine["mujoco"],
+        )
+    if (path / "context.json").is_file():
+        from .integration import CONTEXT_SCHEMA, Context
+
+        info = json.loads((path / "context.json").read_text())
+        if not isinstance(info, dict) or info.pop("schema", None) != CONTEXT_SCHEMA:
+            raise ValueError("Unrecognized recording context")
+        ctx = Context(**info)
+        return Identity(
+            "recording",
+            _digest([ctx.engine, ctx.version, ctx.platform]),
+            _digest([scenario, ctx.scene]),
+            _digest([initial, ctx.start, ctx.seed]),
+            ctx.policy,
+            f"{ctx.engine} {ctx.version}",
+        )
+    if trace.source.startswith("synthetic/"):
+        return Identity(
+            "synthetic", "synthetic", _digest(scenario), initial, trace.source, "Synthetic"
+        )
+    raise ValueError(
+        "Missing context.json. Capture simulator, scene and start identifiers with Context"
+    )
+
+
+def inspect_episode(path: str | Path, *, identify: bool = False) -> Evidence:
+    path = Path(path)
+    check_files(path)
+    if (path / "libero.json").is_file():
+        libero_report = libero.rescore(path)
+        peak = libero_report.max_displacement
+        body = libero_report.first_body or (peak.body if peak else libero.BODIES[1])
+        poses = pq.ParquetFile(path / "poses.parquet").read()
+        displacement_mm = _motion(poses, [f"{body}.{axis}" for axis in "xyz"])
+        height = poses[f"{libero.BODIES[0]}.z"].to_numpy()
+        return Evidence(
+            libero_report,
+            libero.DT,
+            body,
+            poses["step"].to_numpy(),
+            displacement_mm,
+            libero.DISPLACEMENT * 1000,
+            _libero_identity(path, poses) if identify else None,
+            libero.INTERVAL,
+            np.maximum(0, (height - height[0]) * 1000) if len(height) else None,
+        )
+    trace = load(path)
+    scenario = trace.scenario
+    displacement_mm = _motion(trace.samples, NEIGHBOR_XYZ)
+    return Evidence(
+        score(trace),
+        scenario.dt,
+        scenario.neighbor,
+        trace.samples["step"].to_numpy(),
+        displacement_mm,
+        scenario.max_displacement * 1000,
+        _trace_identity(path, trace) if identify else None,
+        scenario.control_interval,
+    )

@@ -1,0 +1,155 @@
+<h1 align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/brand/wordmark-dark.svg">
+    <img src="docs/brand/wordmark-light.svg" alt="Faultline" width="252">
+  </picture>
+</h1>
+
+<p align="center"><strong>Regression tests for robot policies in simulation</strong></p>
+
+<p align="center">
+  <a href="https://github.com/harshahemanth/faultline-robotics/actions/workflows/ci.yml"><img src="https://github.com/harshahemanth/faultline-robotics/actions/workflows/ci.yml/badge.svg?branch=main" alt="CI status on main"></a>
+  <img src="docs/badges/python.svg" alt="Python 3.11 or newer">
+  <a href="LICENSE"><img src="docs/badges/license.svg" alt="Apache 2.0 license"></a>
+</p>
+
+<p align="center">
+  <a href="docs/brand/faultline-demo.mp4" title="Open the demo with sound">
+    <picture>
+      <source media="(prefers-reduced-motion: reduce)" srcset="docs/brand/cover.png">
+      <img src="docs/brand/preview.webp" width="100%" alt="Open the 27-second demo with sound. Faultline catches a bottle tipping at 6.264 seconds. Reconstructed scene and wrist views show how rotating both images 180° led to a missed grasp.">
+    </picture>
+  </a>
+</p>
+
+Faultline compares robot policies from the same starting state in simulation.
+The general recorder tracks **one target and one protected object**. It checks
+that the target stays released inside the goal during the final hold window
+and reports the first physics step when the protected object moves or
+rotates too far.
+
+**In the first test, both policies put the can in the basket on all 20 attempts.**
+We tested these robot controllers from [the same starting states](docs/libero.md#matched-comparison)
+in [LIBERO](https://github.com/Lifelong-Robot-Learning/LIBERO), a benchmark
+for simulated robot manipulation. Policy A moved a nearby bottle more
+than 10 mm on two trials. Policy B never crossed that limit.
+
+In a [separate camera test](docs/camera-rotation.md), SmolVLA placed
+the can in 6.55 seconds. When we turned the scene and wrist images
+upside down before sending them to the model, the can stayed on the table.
+
+## Quickstart
+
+**Alpha 0.1.0a1** · Python 3.11+ · Bash or zsh · Windows untested
+
+Start in an empty directory. The demo runs offline after installation,
+without a clone, simulator or GPU. The API may change during the alpha.
+
+```sh
+python3 -m venv .venv
+source .venv/bin/activate
+python -m pip install faultline-robotics==0.1.0a1
+faultline-robotics demo
+```
+
+Open **`faultline-demo/report/index.html`**. Both synthetic runs reach the
+goal. In the first run, the protected object moves **25 mm at step 42**,
+then returns to its starting point. The 10 mm limit catches a failure
+that the final frame would hide. The second run stays within the limit.
+
+You can check the same recordings in Python.
+
+```python
+from faultline_robotics import compare
+
+report = compare("faultline-demo/before", "faultline-demo/after")
+print(report["verdict"], report["counts"]["improved"])  # PASS 1
+```
+
+## Test your own policy
+
+Use the same environment to run a headless MuJoCo scene on CPU.
+`init` copies an [editable Python file](src/faultline_robotics/mujoco_pair.py)
+with the scene, two controllers, the physics loop and the comparison.
+
+```sh
+python -m pip install 'faultline-robotics[sim]==0.1.0a1'
+faultline-robotics init
+python mujoco_pair.py runs/route
+```
+
+Open **`runs/route/report/index.html`**. Both routes reach the goal. The
+straight route moves the parcel more than 10 mm at step 301 on the tested
+build. The detour leaves it alone. Expect **one improvement**.
+
+To [use your own scene](docs/integrations.md#use-a-different-mujoco-scene),
+load your XML, set the two body names and goal in `Scenario`, then replace
+`apply_policy`, the settle check and the release signal. Keep the
+`MujocoRecorder.capture` calls at step zero and after every `mj_step`.
+Run again with a new output path.
+
+Using another simulator? [Record your own samples](docs/integrations.md#keep-an-existing-simulator-loop).
+For [CI](docs/ci.md), the default `--gate all` blocks every candidate failure.
+
+## Inspect the LIBERO recordings
+
+The recordings from the video are in the repository. The fixed LIBERO
+task monitors five protected objects and uses the benchmark's own
+completion signal. You can inspect the recordings without MuJoCo or a GPU.
+
+### Install from source
+
+From a fresh directory, use these steps for the recorded examples or
+to work with the source.
+
+```sh
+git clone https://github.com/harshahemanth/faultline-robotics.git
+cd faultline-robotics
+python3 -m venv .venv
+source .venv/bin/activate
+python -m pip install .
+```
+
+Inspect policy A’s run from the opening scene. We recorded it with
+MuJoCo `3.3.7`.
+
+```sh
+data=examples/libero/3.3.7
+faultline-robotics inspect "$data/A/reset-03"
+```
+
+**FAIL is expected.** The bottle crossed the limit almost four seconds
+before LIBERO recorded a successful placement at 10 seconds.
+
+```text
+Completion PASS  |  Constraint FAIL  |  Verdict FAIL
+First observed violation at step 3132 (6.2640 s)
+```
+
+### Compare the two policies
+
+The repository includes the two starts where the policies differed.
+Compare baseline A with candidate B.
+
+```sh
+faultline-robotics compare "$data/A" "$data/B" \
+  --min-pairs 2 --out runs/report
+```
+
+Expect **two improvements** and a passing verdict. Open
+`runs/report/index.html` and select `reset-20`. With policy A, the bottle
+moved 13.5 mm, then settled back to 3.4 mm from its starting position.
+A check of the final frame alone would miss that failure.
+
+## Guides
+
+- **Simulation** · [MuJoCo](docs/integrations.md#use-a-different-mujoco-scene) · [LeRobot](docs/integrations.md#lerobot-policies) · [Isaac Lab (experimental)](docs/integrations.md#isaac-lab-pose-adapter--experimental)
+- **Testing** · [Compare runs in Python](docs/comparisons.md#python-and-fresh-runs) · [Verify a fix with pytest](docs/regression.md)
+- **Tools** · [Local dashboard](docs/dashboard.md) · [MCP server](docs/mcp.md)
+- **Experiments** · [ACT on LIBERO](docs/libero.md) · [SmolVLA camera rotation](docs/camera-rotation.md)
+
+The LIBERO results cover one simulated manipulation task. To evaluate a
+change, run the new policy in the simulator. Results do not establish
+safety on hardware.
+
+[Contributing](CONTRIBUTING.md) · [Changelog](CHANGELOG.md) · [Security](SECURITY.md) · [Example credits](THIRD_PARTY.md) · [Apache 2.0](LICENSE)

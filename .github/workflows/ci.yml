@@ -1,0 +1,165 @@
+name: Faultline
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  distribution:
+    name: Wheel and source distribution
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6
+        with:
+          python-version: "3.11"
+      - name: Build and test both installs outside the checkout
+        run: bash scripts/build_distribution.sh
+
+  tests:
+    name: Python ${{ matrix.python }} on ${{ matrix.os }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {os: ubuntu-latest, python: "3.11", quality: false}
+          - {os: ubuntu-latest, python: "3.13", quality: true}
+          - {os: macos-latest, python: "3.13", quality: false}
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6
+        with:
+          python-version: ${{ matrix.python }}
+      - name: Install dependencies and check types
+        if: runner.os == 'Linux'
+        run: |
+          python -m pip install ".[dev,test,sim,mcp,server]"
+          python -m mypy
+      - name: Install test dependencies
+        if: runner.os != 'Linux'
+        run: python -m pip install ".[test,sim,mcp,server]"
+      - name: Check lint and formatting
+        if: matrix.quality
+        run: |
+          ruff check src tests benchmarks experiments examples scripts
+          ruff format --check src tests benchmarks experiments examples scripts
+      - name: Run the test suite
+        if: ${{ !matrix.quality }}
+        run: python -m pytest -q
+      - name: Test with branch and subprocess coverage
+        if: matrix.quality
+        run: |
+          python -m pytest -q --cov --cov-report=term-missing \
+            --cov-report=markdown-append:"$GITHUB_STEP_SUMMARY"
+      - name: Check installed package and a fresh MuJoCo batch
+        run: |
+          python -I -m faultline_robotics.cli sweep bump clean "$RUNNER_TEMP/check" --trials 4
+          python -I -m faultline_robotics.cli compare examples/libero/3.3.7/A examples/libero/3.3.7/B --out "$RUNNER_TEMP/portable"
+          test -s "$RUNNER_TEMP/portable/index.html"
+      - name: Check dashboard syntax
+        run: node --check src/faultline_robotics/web/app.js
+
+  comparison:
+    name: Paired LIBERO recordings
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    outputs:
+      verdict: ${{ steps.gate.outputs.verdict }}
+      counts: ${{ steps.gate.outputs.counts }}
+      url: ${{ steps.gate.outputs.artifact-url }}
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6
+        with:
+          python-version: "3.13"
+      - uses: ./
+        id: gate
+        with:
+          baseline: examples/libero/3.3.7/A
+          candidate: examples/libero/3.3.7/B
+          min-pairs: "2"
+          clip: docs/measurements/libero-reset-03-337.mp4
+
+  comment:
+    name: Optional PR summary
+    needs: comparison
+    if: >-
+      always() && !cancelled() && github.event_name == 'pull_request' &&
+      vars.FAULTLINE_PR_COMMENTS == 'true' &&
+      github.event.pull_request.head.repo.full_name == github.repository &&
+      github.actor != 'dependabot[bot]' && needs.comparison.outputs.verdict != ''
+    permissions:
+      pull-requests: write
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      # No checkout, artifact download or execution of pull request code in this job.
+      - uses: actions/github-script@ed597411d8f924073f98dfc5c65a23a2325f34cd # v8
+        env:
+          VERDICT: ${{ needs.comparison.outputs.verdict }}
+          COUNTS: ${{ needs.comparison.outputs.counts }}
+          ARTIFACT: ${{ needs.comparison.outputs.url }}
+        with:
+          script: |
+            const {owner, repo} = context.repo
+            const issue_number = context.issue.number
+            const marker = '<!-- faultline:comparison -->'
+            const {VERDICT, COUNTS, ARTIFACT} = process.env
+            const counts = JSON.parse(COUNTS)
+            if (!['PASS', 'FAIL', 'INSUFFICIENT_DATA'].includes(VERDICT)) throw Error('Invalid verdict')
+            const fields = ['total','paired','regressed','improved','still_failing','inconclusive','candidate_failed']
+            if (!fields.every(k => Number.isSafeInteger(counts[k]) && counts[k] >= 0)) throw Error('Invalid counts')
+            const lines = [
+              marker, '### Faultline · ' + VERDICT,
+              counts.paired + ' of ' + counts.total + ' matched · ' + counts.regressed +
+              ' regressed · ' + counts.improved + ' improved · ' + counts.still_failing +
+              ' still failing · ' + counts.inconclusive + ' inconclusive',
+              counts.candidate_failed + ' candidate failures in the matched cases.'
+            ]
+            if (['baseline', 'candidate'].includes(counts.side) &&
+                Number.isSafeInteger(counts.step) && Number.isFinite(counts.seconds)) {
+              lines.push('Example ' + counts.side + ' violation at step ' + counts.step +
+                ' (' + counts.seconds.toFixed(4) + ' s).')
+            }
+            const prefix = process.env.GITHUB_SERVER_URL + '/' + owner + '/' + repo + '/actions/runs/'
+            if (ARTIFACT.startsWith(prefix) && /^\d+\/artifacts\/\d+$/.test(ARTIFACT.slice(prefix.length))) {
+              lines.push('[Download report and evidence](' + ARTIFACT + ')')
+            }
+            const body = lines.join('\n\n')
+            const comments = await github.paginate(github.rest.issues.listComments,
+              {owner,repo,issue_number,per_page:100})
+            const old = comments.find(c => c.user?.login === 'github-actions[bot]' && c.body?.startsWith(marker))
+            if (old) await github.rest.issues.updateComment({owner,repo,comment_id:old.id,body})
+            else await github.rest.issues.createComment({owner,repo,issue_number,body})
+
+
+  container:
+    name: Dashboard container smoke test
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - run: docker build -t faultline:check .
+      - name: Verify authenticated HTTP and a MuJoCo comparison
+        run: |
+          set -euo pipefail
+          export FAULTLINE_TOKEN="$(python3 -c 'import secrets; print(secrets.token_urlsafe(32))')"
+          container=$(docker run -d -e FAULTLINE_TOKEN \
+            -p 127.0.0.1:8765:8765 faultline:check --allow-sim)
+          trap 'docker logs "$container" || true; docker rm -f "$container" >/dev/null || true' EXIT
+          python3 scripts/smoke_http.py

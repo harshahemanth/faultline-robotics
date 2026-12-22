@@ -1,0 +1,52 @@
+{
+  "schema": "faultline.libero/1",
+  "suite": "libero_object",
+  "task_id": 0,
+  "task": "pick_up_the_alphabet_soup_and_place_it_in_the_basket",
+  "dt": 0.002,
+  "interval": 25,
+  "horizon": 280,
+  "max_displacement": 0.01,
+  "max_rotation": 0.2,
+  "target": "alphabet_soup_1",
+  "neighbors": [
+    "butter_1",
+    "cream_cheese_1",
+    "milk_1",
+    "salad_dressing_1",
+    "tomato_sauce_1"
+  ],
+  "settled": true,
+  "error": null,
+  "run": {
+    "policy": "lerobot/smolvla_libero",
+    "revision": "1611e7bf8e0769ca05e39c7604fdee32a96dd82d",
+    "weights_sha256": "9a9f6413e42c0f332fccbce9a0dc796af2790f82cf002f791cdbf7e01e1afca8",
+    "backbone_revision": "4cde9d208e19519c36917aa170fffc7e381aa0ad",
+    "assets_revision": "0b3ea86be5fe169d0fd036ae63d1070ec09e90f6",
+    "instruction": "pick up the alphabet soup and place it in the basket",
+    "seed": 1000,
+    "reset_index": 0,
+    "initial_state_sha256": "6cd4976519943bdc84677396a6e2942e9816ae87e56fc72943914e147f9b6e1e",
+    "action_mode": "relative",
+    "device": "cpu",
+    "n_action_steps": 10,
+    "versions": {
+      "lerobot": "0.7.1",
+      "torch": "2.11.0+cpu",
+      "hf-libero": "0.1.6",
+      "robosuite": "1.4.0",
+      "mujoco": "3.3.7",
+      "transformers": "5.22.2",
+      "numpy": "2.2.6",
+      "pyarrow": "26.0.1"
+    },
+    "platform": "Linux-6.12.54-linuxkit-aarch64-with-glibc2.36",
+    "requested_controls": 280,
+    "quiet_steps": 66,
+    "elapsed_seconds": 74.68010353500003,
+    "peak_process_mib": 4479.27734375
+  },
+  "physics_samples": 5101,
+  "controls": 204
+}

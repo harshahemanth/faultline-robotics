@@ -1,0 +1,71 @@
+name: Faultline Robotics
+description: Compare paired robot policy recordings, upload evidence and gate the candidate
+branding:
+  icon: activity
+  color: orange
+inputs:
+  baseline:
+    description: Recording or suite directory in the checked-out workspace
+    required: true
+  candidate:
+    description: Candidate recording or suite directory
+    required: true
+  gate:
+    description: >-
+      Use all to block every candidate failure. With regressions, only PASS to FAIL
+      on completion or overall motion counts. A larger movement or a different
+      affected object can pass if motion already failed.
+    default: all
+  min-pairs:
+    description: Minimum number of matched cases
+    default: "1"
+  clip:
+    description: Optional MP4 to embed in the portable report
+    default: ""
+  artifact-name:
+    description: Unique report artifact name for this workflow run
+    default: faultline-report
+  install:
+    description: Create a temporary environment with the action's scoring code
+    default: "true"
+outputs:
+  verdict:
+    description: PASS, FAIL or INSUFFICIENT_DATA
+    value: ${{ steps.score.outputs.verdict }}
+  counts:
+    description: JSON counts and a numeric example of a movement violation when available
+    value: ${{ steps.score.outputs.counts }}
+  artifact-url:
+    description: Download the report bundle from GitHub Actions
+    value: ${{ steps.upload.outputs.artifact-url }}
+runs:
+  using: composite
+  steps:
+    - name: Score the paired cases
+      id: score
+      shell: bash
+      env:
+        BASELINE: ${{ inputs.baseline }}
+        CANDIDATE: ${{ inputs.candidate }}
+        RULE: ${{ inputs.gate }}
+        MINIMUM: ${{ inputs.min-pairs }}
+        CLIP: ${{ inputs.clip }}
+        INSTALL: ${{ inputs.install }}
+      run: bash "$GITHUB_ACTION_PATH/scripts/action.sh"
+    - name: Upload comparison and evidence
+      id: upload
+      uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+      with:
+        name: ${{ inputs.artifact-name }}
+        path: ${{ steps.score.outputs.report }}
+        if-no-files-found: error
+        retention-days: 14
+    - name: Apply the gate after saving the evidence
+      shell: bash
+      env:
+        STATUS: ${{ steps.score.outputs.status }}
+      run: |
+        case "$STATUS" in
+          0|1|2) exit "$STATUS" ;;
+          *) exit 2 ;;
+        esac

@@ -1,0 +1,2 @@
+# The tests depend on recordings and simulator assets in the full checkout.
+prune tests

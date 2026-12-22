@@ -1,0 +1,28 @@
+{
+  "A": {
+    "reset": 3,
+    "weights": "9d1e80d6572b2dec057ea96e8f7758f4fc6f60509330fe54a9e8e66b74019350",
+    "reference": {
+      "actions.parquet": "ac47647a7d16936809c6bdb10e272fc0a598f8b1dd13c73782d85bdbbfe8f6c1",
+      "poses.parquet": "42f2ca4a8068f8c0bc2e28691280e46852681278d07c378c62640ef11be48bd2",
+      "inputs.npy": "d3f508f79938c46d6d2ab66ee356aceb6ab42f3943106a1e8a98d2b4021e361b",
+      "report.json": "7783cb2f9c907c050b9f3a4153f508ab45b965534d45f786ce9b389a67343e79",
+      "libero.json": "9a77da0d9a8ef74ec81f78fddc5c5c169d786da747f0cca715ed039f6806ba1c"
+    },
+    "matches": 20,
+    "trials": 20
+  },
+  "B": {
+    "reset": 3,
+    "weights": "117a8213f990a891db93ca0de6fd0b63411792fc80a21a0d597df13ba5f4b14c",
+    "reference": {
+      "actions.parquet": "1e0563d3ccac2e72a683951cb60b2e1fe5b73f645dc50eedff54ed14506a9014",
+      "poses.parquet": "c53c2368347f04c123d2578a1880adb393c97c3be5fd21d6300ddad7162f4c13",
+      "inputs.npy": "2066d2a7f9b5899a61f331f871ac872c5dc7321be6c10c8b5f6daf2e4667fe99",
+      "report.json": "def8711f08be21f133d39ad79678fad148b80328ca3a12433d6fc3a772b5fe98",
+      "libero.json": "eea06b89fbb4e1d8fab0d8c0f749cdacdcbca33850ade1d7d3daea57aac6082e"
+    },
+    "matches": 20,
+    "trials": 20
+  }
+}

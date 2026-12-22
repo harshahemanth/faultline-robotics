@@ -1,0 +1,270 @@
+# Connect a simulator or policy
+
+Start with the [quickstart](../README.md#quickstart).
+Faultline checks the consequences of a policy's actions using simulator
+state. You supply the task definition, observations and action semantics.
+The policy itself can use vision, language or other signals.
+
+## Use a different MuJoCo scene
+
+If you ran [Test your own policy](../README.md#test-your-own-policy), open
+`mujoco_pair.py` and [adapt it](#adapt-the-file-to-your-scene). Otherwise,
+use an empty directory in your activated Python 3.11+ environment.
+
+```sh
+python -m pip install 'faultline-robotics[sim]==0.1.0a1'
+faultline-robotics init
+python mujoco_pair.py runs/route
+```
+
+From a source checkout you can install `python -m pip install '.[sim]'`
+instead. The [complete example](../src/faultline_robotics/mujoco_pair.py)
+is in the package. `init` copies it without overwriting your edits.
+For another copy use `faultline-robotics init my_scene.py`.
+
+The example drives a sphere past a loose parcel in zero gravity. It uses
+idealized velocity control and MuJoCo contacts. There is no gripper, so
+the carrier is free throughout. On the tested build, you should see
+
+```text
+straight  |  Completion PASS  |  Motion FAIL
+  parcel crossed the displacement limit at step 301
+detour  |  Completion PASS  |  Motion PASS
+Gate PASS  |  1 improved
+Open runs/route/report/index.html
+```
+
+Open the report to see the first violation at 0.602 s. The controller acts
+every 10 physics steps. The recorder keeps all 1,001 samples per run,
+including step zero. To try a failing CI check, reverse the comparison.
+This command should exit 1.
+
+```sh
+faultline-robotics compare runs/route/detour runs/route/straight
+```
+
+### Adapt the file to your scene
+
+1. **Load the model.** In `run`, replace `mj.MjModel.from_xml_string(SCENE)`
+   with `mj.MjModel.from_xml_path("scene.xml")`. Use the names of two
+   `<body>` elements as `target` and `neighbor`. A geom or joint name
+   will not identify a body.
+2. **Define success.** Set the goal to the target body's world position
+   in metres. Set its radius and `hold_steps`, the number of final samples
+   for which the target must be free and inside the goal. Set the
+   neighbor's maximum displacement in metres and rotation in radians.
+   Set `steps` to the planned number of integrations plus one.
+3. **Reproduce the start.** In `record`, reset the model, policy and random
+   state. Use your actual settle check. The example's zero speed and
+   acceleration check only fits its fixed, gravity-free start. For a
+   tabletop scene, require speeds to stay below your tolerances over a
+   settling window. Pass `settled=False` on timeout. Restore the same
+   full settled state and seed for both runs. Give each policy or
+   checkpoint a stable `policy_id`.
+4. **Connect the controller.** Replace `apply_policy` and its route offset
+   with your observation and actuator code. Set `control_interval` to the
+   number of physics steps per decision. Replace `released=lambda data: True`
+   with your actual release signal if there is a grasp. For a switchable
+   weld called `grasp`, use `lambda d: not d.eq_active[model.equality("grasp").id]`.
+   A command to open the gripper alone cannot confirm release.
+5. **Run both policies.** Use a fresh directory such as
+   `python mujoco_pair.py runs/my-scene`. Open `runs/my-scene/report/index.html`.
+   Check that there is one matched case, both recordings have the expected
+   number of steps, and a known bad run fails. Make a fresh recording
+   after changing the controller.
+
+Keep the recording calls around your existing physics loop. Create the
+recorder after settling and before the first action. `capture` refreshes
+world poses, reads the release callback and copies the sample. Only
+`mj_step` advances time in this loop.
+
+```python
+if recorder.capture(0):
+    for step in range(1, scenario.steps):
+        if (step - 1) % scenario.control_interval == 0:
+            apply_policy(data, scenario, offset)
+        mj.mj_step(model, data)
+        if not recorder.capture(step):
+            break
+result = recorder.save(output)
+```
+
+If your loop already advances MuJoCo, keep just one `mj_step` per
+integration. A warning or clock mismatch stops capture. Save the partial
+episode so missing evidence is visible. Use
+`faultline-robotics inspect runs/my-scene/straight` to inspect one recording, including its sample
+count. The recorder hashes the compiled model and initial integration
+state and stores the build, platform, seed and policy identifier in
+`context.json`. Mismatched starts block a pass. To inspect the saved
+files, see the [trace format](trace.md).
+
+### Let Faultline step MuJoCo
+
+For a callback-based controller, [`evaluate_mujoco`](../src/faultline_robotics/integration.py)
+uses the same recorder. Prepare a settled `model` and `data`, then provide
+`observe(data)`, the policy, `apply_action(data, action)` and `released(data)`.
+Only this runner should step the model. Refresh any derived sensor values
+you need in `observe` without advancing time.
+
+## Run a batch of fresh tabletop trials
+
+```sh
+python -m pip install 'faultline-robotics[sim]==0.1.0a1'
+faultline-robotics sweep bump clean runs/batch --trials 10 --seed 0
+```
+
+This runs 20 new CPU simulations. For each trial, the runner samples the
+neighbor's initial x and y from uniform ranges of ±35 mm and ±85 mm, lets
+the two blocks settle, and restores that state for each controller. The
+built-in controllers are `clean`, `bump`, `miss` and `lift`. The gripper
+uses an idealized weld. These are scripted checks of the evaluator.
+
+- `runs/batch/sweep.json` records the requested positions and seed.
+- `baseline/` and `candidate/` contain the raw recordings and individual
+  settled starts. Each case name matches its counterpart.
+- `report/index.html` shows the comparison. A sweep requires every
+  requested trial to produce a matched pair. The CLI allows 1–1,000 trials
+  per call. Choose an unused destination for each batch.
+
+Turn one saved failure into a persistent test with the
+[tabletop regression commands](regression.md). Select a failing trial from
+the report first. On the reference setup, seed 0 gives a baseline failure
+on trial 1.
+
+```sh
+faultline-robotics export-test runs/batch/baseline/trial-0001 runs/obstacle-test
+faultline-robotics rerun runs/obstacle-test runs/obstacle-fixed --controller lift
+```
+
+## Keep an existing simulator loop
+
+Keep your simulator in control of stepping, resets and actions. Faultline
+needs one settled sample before the first action, then one sample after
+each physics step. If your controller chooses an action every 20 physics
+steps, keep all 20 samples.
+
+### Try a pair without a simulator
+
+The [recorder example](../examples/record_episode.py) generates two synthetic
+streams from the same starting state. From the [installed checkout](../README.md#install-from-source),
+choose a new output directory.
+
+```sh
+python examples/record_episode.py --pair runs/pair
+faultline-robotics inspect runs/pair/baseline/placement
+faultline-robotics compare runs/pair/baseline runs/pair/candidate
+```
+
+Both runs place the can. Between controller observations at steps 40 and
+60, the baseline moves a bottle 12 mm at steps 42–44. The candidate leaves
+it alone. Expect the first violation at **step 42** and **one improvement**.
+This example tests the recording path. It does not run a learned policy.
+
+### Connect your own samples
+
+In the example, replace `synthetic_readings()` with your own stream.
+Set the goal, time step, body names, limits and expected sample count in
+`Scenario` before each run. Include step zero in that count. Pass the
+measured settling result, even when settling failed.
+
+The following function can receive a generator from your loop. Yield
+positions in metres and a unit quaternion in `(w, x, y, z)` order, all
+in one world frame. The release flag reports whether the target is free.
+Keep the original step numbers if samples go missing.
+
+```python
+from faultline_robotics import Context, Recorder
+
+
+def save_episode(samples, scenario, context, output, *, settled):
+    recorder = Recorder(scenario, settled=settled, source=context.engine)
+    for step, target, released, position, orientation in samples:
+        recorder.capture(
+            int(step),
+            target_xyz=target,
+            released=released,
+            neighbor_xyz=position,
+            neighbor_wxyz=orientation,
+        )
+    context.save(recorder.finish(), output)
+
+
+context = Context(
+    engine="lab-simulator",
+    version="4.1",
+    platform="linux-x86_64",
+    scene="shelf-03-settings-v2",
+    start="reset-17-state-v3",
+    seed=17,
+    policy="checkpoint-4800-preprocess-v2",
+)
+```
+
+Call `save_episode` once per run. Give both policies the same case name,
+such as `runs/baseline/reset-17` and `runs/candidate/reset-17`.
+
+| File written by `Context.save` | Contents |
+| --- | --- |
+| `states.parquet` | [Samples](trace.md#step-table) with step, target position, release flag, nearby object position and orientation |
+| `manifest.json` | Task, timestep, hold window, movement limits and settling result |
+| `context.json` | Simulator and platform versions, scene, start, seed and policy identity |
+
+Replace the example values with identifiers from your run. Include all
+scene assets, solver configuration and action semantics in your scene
+identifier. Include the entire pre-action state in the start identifier.
+For reproducibility, prefer content digests over reusable names. Use the
+same identifiers and seed on the baseline run, changing the policy as
+appropriate. The `faultline.context/1` sidecar is checked alongside the
+trace scenario and first recorded state. It does not store enough
+information to reconstruct an arbitrary simulator.
+
+After collecting both runs, [compare the directories](comparisons.md#what-counts-as-a-match).
+To test a fix, collect fresh samples from the updated controller.
+
+## LeRobot policies
+
+`LeRobotPolicy` accepts a loaded policy with `reset` and `select_action`
+methods. Supply processors that map your observations into the model's
+expected input and its output to your environment. Use the checkpoint's
+normalization, camera layout and inference mode.
+
+```python
+from faultline_robotics import LeRobotPolicy
+
+controller = LeRobotPolicy(policy, preprocess=observation_processor,
+                           postprocess=action_processor)
+controller.reset()
+action = controller(observation)
+```
+
+In your own loop, reset before every episode. `evaluate_mujoco` does that
+automatically. The tested integration is the [LeRobot ACT example](../experiments/libero/act.py)
+with the two included state-based checkpoints. The [SmolVLA camera
+experiment](camera-rotation.md) has its own runner. Loading a policy,
+setting its device and obtaining weights remain the caller's responsibility.
+
+## Isaac Lab pose adapter · experimental
+
+`capture_isaac` copies a single environment from batched NumPy or
+tensor-like world root states shaped `(num_envs, 7)` or `(num_envs, 13)`.
+The first three values are XYZ and the next four are a quaternion.
+Supply the order actually used by your simulator version. The six optional
+velocity values are ignored. Refresh states at every physics step.
+
+```python
+from faultline_robotics import capture_isaac
+
+capture_isaac(
+    recorder, step,
+    target_state=target_world_states,
+    neighbor_state=neighbor_world_states,
+    released=bool(release_flags[env_id]),
+    env_index=env_id,
+    quaternion_order="wxyz",
+)
+```
+
+Use a separate recorder per environment and put each goal in the same
+world frame as that environment's poses. This adapter has array and
+tensor-interface tests for both `wxyz` and `xyzw`. A live Isaac Lab
+simulation and GPU performance remain unverified.

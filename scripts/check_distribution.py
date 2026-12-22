@@ -1,0 +1,212 @@
+"""Validate the release files and run each installed demo outside the checkout."""
+
+import json
+import os
+import subprocess
+import sys
+import tarfile
+import tempfile
+import tomllib
+import venv
+import zipfile
+from email.parser import BytesParser
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[1]
+PROJECT = tomllib.loads((ROOT / "pyproject.toml").read_text())["project"]
+VERSION = PROJECT["version"]
+PACKAGE = "faultline_robotics"
+DIST = "faultline-robotics"
+
+
+def check_archives(wheel: Path, source: Path) -> None:
+    """Keep the source archive reproducible from the checkout and the wheel self-contained."""
+    stem = f"{PACKAGE}-{VERSION}"
+    runtime = ROOT / "src" / PACKAGE
+    payload = {
+        path.relative_to(ROOT / "src").as_posix(): path.read_bytes()
+        for pattern in ("*.py", "py.typed", "web/*.css", "web/*.html", "web/*.js", "web/*.svg")
+        for path in runtime.glob(pattern)
+    }
+    with zipfile.ZipFile(wheel) as archive:
+        info = f"{stem}.dist-info/"
+        files = {name for name in archive.namelist() if not name.startswith(info)}
+        assert files == payload.keys(), files ^ payload.keys()
+        for name, content in payload.items():
+            assert archive.read(name) == content, name
+        assert archive.read(info + "licenses/LICENSE") == (ROOT / "LICENSE").read_bytes()
+        metadata = BytesParser().parsebytes(archive.read(info + "METADATA"))
+        assert metadata["Name"] == DIST and metadata["Version"] == VERSION
+        assert metadata["Requires-Python"] == PROJECT["requires-python"]
+        assert metadata["License-Expression"] == PROJECT["license"]
+        assert metadata["Description-Content-Type"].startswith("text/markdown")
+        assert (
+            set(metadata.get_all("Provides-Extra")) == PROJECT["optional-dependencies"].keys()
+        )
+        assert (
+            f"{DIST}=={VERSION}" in archive.read(info + "METADATA").decode().split("\n\n", 1)[1]
+        )
+
+    with tarfile.open(source) as archive:
+        allowed = {
+            "LICENSE",
+            "PYPI.md",
+            "README.md",
+            "MANIFEST.in",
+            "pyproject.toml",
+            "setup.cfg",
+            "PKG-INFO",
+        }
+        for item in archive:
+            assert item.isfile() or item.isdir(), item.name
+            if item.isdir():
+                continue
+            name = item.name.removeprefix(stem + "/")
+            assert name != item.name and ".." not in name.split("/"), item.name
+            assert (
+                name in allowed
+                or name.startswith(f"src/{PACKAGE}.egg-info/")
+                or name.removeprefix("src/") in payload
+            ), name
+        for name in (
+            *("src/" + path for path in payload),
+            "PYPI.md",
+            "LICENSE",
+            "pyproject.toml",
+        ):
+            assert archive.extractfile(f"{stem}/{name}").read() == (ROOT / name).read_bytes(), (
+                name
+            )
+
+
+def check_install(artifact: Path) -> None:
+    with tempfile.TemporaryDirectory() as temp:
+        folder = Path(temp)
+        venv.EnvBuilder(with_pip=True).create(folder / "env")
+        bindir = folder / "env" / ("Scripts" if os.name == "nt" else "bin")
+        python = bindir / "python"
+        cli = bindir / DIST
+        env = os.environ.copy()
+        env.pop("PYTHONPATH", None)
+        work = folder / "empty"
+        work.mkdir()
+
+        def run(*args):
+            return subprocess.run(
+                args, cwd=work, env=env, check=True, text=True, stdout=subprocess.PIPE
+            ).stdout.strip()
+
+        run(python, "-I", "-m", "pip", "install", "--disable-pip-version-check", str(artifact))
+        run(python, "-I", "-m", "pip", "check")
+        assert run(cli, "--version") == f"{DIST} {VERSION}"
+        assert run(python, "-I", "-m", PACKAGE, "--version") == f"{DIST} {VERSION}"
+        print(run(cli, "demo"))
+        report = work / "faultline-demo" / "report"
+        result = json.loads((report / "comparison.json").read_text())
+        assert result["verdict"] == "PASS" and result["counts"]["improved"] == 1
+        before = result["cases"][0]["baseline"]
+        assert before["first_observed"]["step"] == 42 and before["last_mm"] == 0
+        assert "faultline.comparison/1" in (report / "index.html").read_text(encoding="utf-8")
+        example = (ROOT / "PYPI.md").read_text().split("```python\n", 1)[1].split("```", 1)[0]
+        assert run(python, "-I", "-c", example) == "PASS 1"
+        print(f"Verified {artifact.name}", flush=True)
+
+
+def quickstart_commands() -> tuple[str, str]:
+    """Run only the documented, reviewed commands. Check both pages for drift."""
+    demo = (
+        "python3 -m venv .venv\n"
+        "source .venv/bin/activate\n"
+        f"python -m pip install {DIST}=={VERSION}\n"
+        f"{DIST} demo"
+    )
+    route = (
+        f"python -m pip install '{DIST}[sim]=={VERSION}'\n"
+        f"{DIST} init\n"
+        "python mujoco_pair.py runs/route"
+    )
+    for filename in ("README.md", "PYPI.md"):
+        page = (ROOT / filename).read_text(encoding="utf-8")
+        for block in (demo, route):
+            assert f"```sh\n{block}\n```" in page, f"Update the quickstart in {filename}"
+    return demo, route
+
+
+def check_quickstart(wheel: Path) -> None:
+    """Resolve the exact install by name against this wheel, even before publication."""
+    demo, route = quickstart_commands()
+    with tempfile.TemporaryDirectory() as temp:
+        folder = Path(temp)
+        wheels = folder / "wheels"
+        env = os.environ.copy()
+        env.pop("PYTHONPATH", None)
+        env.pop("VIRTUAL_ENV", None)
+        subprocess.run(
+            [
+                sys.executable,
+                "-m",
+                "pip",
+                "download",
+                "--only-binary=:all:",
+                "--dest",
+                str(wheels),
+                f"{wheel}[sim]",
+            ],
+            check=True,
+            cwd=folder,
+            env=env,
+        )
+        assert (wheels / wheel.name).read_bytes() == wheel.read_bytes()
+        # The install below must never resolve another Faultline build from an index.
+        env.update(PIP_NO_INDEX="1", PIP_FIND_LINKS=wheels.as_uri(), PIP_NO_CACHE_DIR="1")
+        work = folder / "empty"
+        work.mkdir()
+        subprocess.run(
+            ["bash", "-euc", f"{demo}\n{route}\npython -m pip check"],
+            cwd=work,
+            env=env,
+            check=True,
+        )
+        assert (work / "mujoco_pair.py").read_bytes() == (
+            ROOT / "src" / PACKAGE / "mujoco_pair.py"
+        ).read_bytes()
+        for path, step, samples in (("faultline-demo", 42, 101), ("runs/route", 301, 1001)):
+            report = work / path / "report"
+            result = json.loads((report / "comparison.json").read_text())
+            assert result["verdict"] == "PASS" and result["counts"]["improved"] == 1
+            case = result["cases"][0]
+            assert case["baseline"]["completion"] == case["candidate"]["completion"] == "PASS"
+            assert case["baseline"]["constraint"] == "FAIL"
+            assert case["candidate"]["constraint"] == "PASS"
+            assert case["baseline"]["first_observed"]["step"] == step
+            assert case["baseline"]["samples"] == case["candidate"]["samples"] == samples
+            assert case["candidate"]["first_observed"] is None
+            assert "faultline.comparison/1" in (report / "index.html").read_text(
+                encoding="utf-8"
+            )
+        reverse = subprocess.run(
+            [work / ".venv/bin" / DIST, "compare", "runs/route/detour", "runs/route/straight"],
+            cwd=work,
+            env=env,
+            capture_output=True,
+            text=True,
+        )
+        assert reverse.returncode == 1 and "Gate `all`" in reverse.stdout, reverse
+        print("Verified the README and PyPI quickstart, including the editable MuJoCo scene.")
+
+
+def main() -> None:
+    if not __debug__:
+        raise SystemExit("Run distribution checks with Python assertions enabled")
+    dist = ROOT / "dist"
+    wheel = dist / f"{PACKAGE}-{VERSION}-py3-none-any.whl"
+    source = dist / f"{PACKAGE}-{VERSION}.tar.gz"
+    assert set(dist.iterdir()) == {wheel, source}, "Expected one wheel and one source archive"
+    check_archives(wheel, source)
+    for artifact in (wheel, source):
+        check_install(artifact)
+    check_quickstart(wheel)
+
+
+if __name__ == "__main__":
+    main()

@@ -1,0 +1,591 @@
+{
+  "weights_sha256": {
+    "A": "9d1e80d6572b2dec057ea96e8f7758f4fc6f60509330fe54a9e8e66b74019350",
+    "B": "117a8213f990a891db93ca0de6fd0b63411792fc80a21a0d597df13ba5f4b14c"
+  },
+  "runtime": {
+    "platform": "macOS-26.7.3-arm64-arm-64bit-Mach-O",
+    "python": "3.13.9",
+    "numpy": "2.3.5",
+    "robosuite": "1.4.0",
+    "mujoco": "3.17.0",
+    "torch": "2.15.0",
+    "python_train": "3.11.15"
+  },
+  "required_pairs": 20,
+  "complete_pairs": 20,
+  "incomplete": [],
+  "episodes": [
+    {
+      "index": 1,
+      "A": {
+        "completion": "PASS",
+        "constraint": "PASS",
+        "verdict": "PASS",
+        "controls": 201,
+        "physics_samples": 5026,
+        "peak_neighbor_displacement_mm": 4.42122294233378,
+        "peak_step": 3154,
+        "peak_body": "salad_dressing_1",
+        "last_displacement_mm": 1.375977228922278
+      },
+      "B": {
+        "completion": "PASS",
+        "constraint": "PASS",
+        "verdict": "PASS",
+        "controls": 198,
+        "physics_samples": 4951,
+        "peak_neighbor_displacement_mm": 3.919738655566785e-06,
+        "peak_step": 4950,
+        "peak_body": "salad_dressing_1",
+        "last_displacement_mm": 3.919738655566785e-06
+      },
+      "initial_state_sha256": "2fe669827623c130cb212d851d2ac5189aa22d888856b2c056ee744b2b698bcc",
+      "settled_poses_sha256": "ad3f790d5886a10c931dfd12f02f536224ad7dc4e05f2a040feb5d8c5c3f68b0"
+    },
+    {
+      "index": 2,
+      "A": {
+        "completion": "PASS",
+        "constraint": "PASS",
+        "verdict": "PASS",
+        "controls": 202,
+        "physics_samples": 5051,
+        "peak_neighbor_displacement_mm": 1.9177745060499387,
+        "peak_step": 3171,
+        "peak_body": "salad_dressing_1",
+        "last_displacement_mm": 0.3592070610187409
+      },
+      "B": {
+        "completion": "PASS",
+        "constraint": "PASS",
+        "verdict": "PASS",
+        "controls": 198,
+        "physics_samples": 4951,
+        "peak_neighbor_displacement_mm": 3.919727917534115e-06,
+        "peak_step": 4950,
+        "peak_body": "salad_dressing_1",
+        "last_displacement_mm": 3.919727917534115e-06
+      },
+      "initial_state_sha256": "062dc4b945081bf31237b402969b8503a99fda3500b396d3fe98449c8872dfd4",
+      "settled_poses_sha256": "1ba87d2be58955ab8366a3944489820dda7699353adf6f1886681beb460c0180"
+    },
+    {
+      "index": 3,
+      "A": {
+        "completion": "PASS",
+        "constraint": "FAIL",
+        "verdict": "FAIL",
+        "controls": 200,
+        "physics_samples": 5001,
+        "peak_neighbor_displacement_mm": 14.30699565987857,
+        "peak_step": 3191,
+        "peak_body": "salad_dressing_1",
+        "last_displacement_mm": 4.344284589682853,
+        "first_observed": {
+          "rule": "displacement_m",
+          "step": 3132,
+          "value": 0.010075691259226438,
+          "limit": 0.01
+        },
+        "first_body": "salad_dressing_1"
+      },
+      "B": {
+        "completion": "PASS",
+        "constraint": "PASS",
+        "verdict": "PASS",
+        "controls": 196,
+        "physics_samples": 4901,
+        "peak_neighbor_displacement_mm": 3.9191962905657125e-06,
+        "peak_step": 4900,
+        "peak_body": "salad_dressing_1",
+        "last_displacement_mm": 3.9191962905657125e-06
+      },
+      "initial_state_sha256": "01cbc7824b55a08fadaa6fb0397f43a3baf0ebdb90f25ec7d1d3db51313c4e94",
+      "settled_poses_sha256": "ca2232560e8d1ca5bcd070378174d84d3e9e46d82f9510a889e52392d0c1f211"
+    },
+    {
+      "index": 4,
+      "A": {
+        "completion": "PASS",
+        "constraint": "PASS",
+        "verdict": "PASS",
+        "controls": 201,
+        "physics_samples": 5026,
+        "peak_neighbor_displacement_mm": 3.920367050216108e-06,
+        "peak_step": 5025,
+        "peak_body": "salad_dressing_1",
+        "last_displacement_mm": 3.920367050216108e-06
+      },
+      "B": {
+        "completion": "PASS",
+        "constraint": "PASS",
+        "verdict": "PASS",
+        "controls": 198,
+        "physics_samples": 4951,
+        "peak_neighbor_displacement_mm": 3.919727917534115e-06,
+        "peak_step": 4950,
+        "peak_body": "salad_dressing_1",
+        "last_displacement_mm": 3.919727917534115e-06
+      },
+      "initial_state_sha256": "ccf1b9956a832c5ba7e57eed974483435a70a1e7ab668b172a5555c75933abfe",
+      "settled_poses_sha256": "2fa2ea0e0ff49ea0522630eca37ae4422bfcf33109bed954b0b403019e1a9ea8"
+    },
+    {
+      "index": 5,
+      "A": {
+        "completion": "PASS",
+        "constraint": "PASS",
+        "verdict": "PASS",
+        "controls": 201,
+        "physics_samples": 5026,
+        "peak_neighbor_displacement_mm": 2.3378741033412744,
+        "peak_step": 3095,
+        "peak_body": "salad_dressing_1",
+        "last_displacement_mm": 0.4134045005241569
+      },
+      "B": {
+        "completion": "PASS",
+        "constraint": "PASS",
+        "verdict": "PASS",
+        "controls": 196,
+        "physics_samples": 4901,
+        "peak_neighbor_displacement_mm": 3.9191962905657125e-06,
+        "peak_step": 4900,
+        "peak_body": "salad_dressing_1",
+        "last_displacement_mm": 3.9191962905657125e-06
+      },
+      "initial_state_sha256": "5c2dd7b336c4b24847a71bddd11564db8cf57a2b1f3df5a00089be4965bd04dd",
+      "settled_poses_sha256": "61917d1da8153ae25841468cd2ee1d918996936cc9fa4ed4a5eb618973482037"
+    },
+    {
+      "index": 6,
+      "A": {
+        "completion": "PASS",
+        "constraint": "PASS",
+        "verdict": "PASS",
+        "controls": 202,
+        "physics_samples": 5051,
+        "peak_neighbor_displacement_mm": 3.920620315207605e-06,
+        "peak_step": 5050,
+        "peak_body": "salad_dressing_1",
+        "last_displacement_mm": 3.920620315207605e-06
+      },
+      "B": {
+        "completion": "PASS",
+        "constraint": "PASS",
+        "verdict": "PASS",
+        "controls": 200,
+        "physics_samples": 5001,
+        "peak_neighbor_displacement_mm": 3.920165730540718e-06,
+        "peak_step": 5000,
+        "peak_body": "salad_dressing_1",
+        "last_displacement_mm": 3.920165730540718e-06
+      },
+      "initial_state_sha256": "00807a6ba9dbbac9b3b21e413ce7301c65bd69a2bb392f87c45f5013a0cacfc7",
+      "settled_poses_sha256": "0677c2796edc4a3e70541335584f505981e871a13580ce2346a9c64435dc0de6"
+    },
+    {
+      "index": 7,
+      "A": {
+        "completion": "PASS",
+        "constraint": "PASS",
+        "verdict": "PASS",
+        "controls": 202,
+        "physics_samples": 5051,
+        "peak_neighbor_displacement_mm": 3.920603805593059e-06,
+        "peak_step": 5050,
+        "peak_body": "salad_dressing_1",
+        "last_displacement_mm": 3.920603805593059e-06
+      },
+      "B": {
+        "completion": "PASS",
+        "constraint": "PASS",
+        "verdict": "PASS",
+        "controls": 199,
+        "physics_samples": 4976,
+        "peak_neighbor_displacement_mm": 3.919947520838458e-06,
+        "peak_step": 4975,
+        "peak_body": "salad_dressing_1",
+        "last_displacement_mm": 3.919947520838458e-06
+      },
+      "initial_state_sha256": "b547d4ec9158ada6e317f0271636f20c0b2ea8fd222d07e943cb49c98929ed0a",
+      "settled_poses_sha256": "f4e91bc0d20b3308b663c9c5468e34d6cd85e92392d01d0f1024aee9e22bc1d8"
+    },
+    {
+      "index": 8,
+      "A": {
+        "completion": "PASS",
+        "constraint": "PASS",
+        "verdict": "PASS",
+        "controls": 201,
+        "physics_samples": 5026,
+        "peak_neighbor_displacement_mm": 3.920302366629153e-06,
+        "peak_step": 5025,
+        "peak_body": "salad_dressing_1",
+        "last_displacement_mm": 3.920302366629153e-06
+      },
+      "B": {
+        "completion": "PASS",
+        "constraint": "PASS",
+        "verdict": "PASS",
+        "controls": 197,
+        "physics_samples": 4926,
+        "peak_neighbor_displacement_mm": 3.9194362022613215e-06,
+        "peak_step": 4925,
+        "peak_body": "salad_dressing_1",
+        "last_displacement_mm": 3.9194362022613215e-06
+      },
+      "initial_state_sha256": "706ad2dac4ccce35cf8f5ec117bcad7ba3ae44e8866bb359c8fdaef470ed1e65",
+      "settled_poses_sha256": "7cbf6ece8ddf11e109c820372e2956cb6c82cd9e35b00965bdd5f0a246e07f94"
+    },
+    {
+      "index": 9,
+      "A": {
+        "completion": "PASS",
+        "constraint": "PASS",
+        "verdict": "PASS",
+        "controls": 203,
+        "physics_samples": 5076,
+        "peak_neighbor_displacement_mm": 2.1665404750448864,
+        "peak_step": 3201,
+        "peak_body": "salad_dressing_1",
+        "last_displacement_mm": 0.3738110443468436
+      },
+      "B": {
+        "completion": "PASS",
+        "constraint": "PASS",
+        "verdict": "PASS",
+        "controls": 201,
+        "physics_samples": 5026,
+        "peak_neighbor_displacement_mm": 3.920367050216108e-06,
+        "peak_step": 5025,
+        "peak_body": "salad_dressing_1",
+        "last_displacement_mm": 3.920367050216108e-06
+      },
+      "initial_state_sha256": "3668c3fb4286512ee868fdc5db8223e6fa7125484974299225c3a87b37759f40",
+      "settled_poses_sha256": "95eeb50e3ffd2eb5188b372b012d2e061b89476982d3e9f2bbc62327549bf908"
+    },
+    {
+      "index": 10,
+      "A": {
+        "completion": "PASS",
+        "constraint": "PASS",
+        "verdict": "PASS",
+        "controls": 201,
+        "physics_samples": 5026,
+        "peak_neighbor_displacement_mm": 5.522410979674432,
+        "peak_step": 3115,
+        "peak_body": "salad_dressing_1",
+        "last_displacement_mm": 1.9588724855918687
+      },
+      "B": {
+        "completion": "PASS",
+        "constraint": "PASS",
+        "verdict": "PASS",
+        "controls": 197,
+        "physics_samples": 4926,
+        "peak_neighbor_displacement_mm": 3.919444956333371e-06,
+        "peak_step": 4925,
+        "peak_body": "salad_dressing_1",
+        "last_displacement_mm": 3.919444956333371e-06
+      },
+      "initial_state_sha256": "db1157060364126f485ec72336669c8ab119a27a69be29f796651e566bb5e135",
+      "settled_poses_sha256": "490c00f82b61111d45f0404bcc828924a450070be3c2a4cb4f84de380c228803"
+    },
+    {
+      "index": 11,
+      "A": {
+        "completion": "PASS",
+        "constraint": "PASS",
+        "verdict": "PASS",
+        "controls": 200,
+        "physics_samples": 5001,
+        "peak_neighbor_displacement_mm": 3.9201523900638685e-06,
+        "peak_step": 5000,
+        "peak_body": "salad_dressing_1",
+        "last_displacement_mm": 3.9201523900638685e-06
+      },
+      "B": {
+        "completion": "PASS",
+        "constraint": "PASS",
+        "verdict": "PASS",
+        "controls": 197,
+        "physics_samples": 4926,
+        "peak_neighbor_displacement_mm": 3.9194362022613215e-06,
+        "peak_step": 4925,
+        "peak_body": "salad_dressing_1",
+        "last_displacement_mm": 3.9194362022613215e-06
+      },
+      "initial_state_sha256": "2d7410b681304c76edebf950c130037768d499717ce9ebfabc639ab3e98c7960",
+      "settled_poses_sha256": "2e3d4958d757fd55688001e51013386f284b1cacd3a9ed180622f18004ceb094"
+    },
+    {
+      "index": 12,
+      "A": {
+        "completion": "PASS",
+        "constraint": "PASS",
+        "verdict": "PASS",
+        "controls": 200,
+        "physics_samples": 5001,
+        "peak_neighbor_displacement_mm": 3.920165730540718e-06,
+        "peak_step": 5000,
+        "peak_body": "salad_dressing_1",
+        "last_displacement_mm": 3.920165730540718e-06
+      },
+      "B": {
+        "completion": "PASS",
+        "constraint": "PASS",
+        "verdict": "PASS",
+        "controls": 197,
+        "physics_samples": 4926,
+        "peak_neighbor_displacement_mm": 3.919444956333371e-06,
+        "peak_step": 4925,
+        "peak_body": "salad_dressing_1",
+        "last_displacement_mm": 3.919444956333371e-06
+      },
+      "initial_state_sha256": "b70f0c5d5ddc8e8421a7d2c11b2b95c6f543985212af554cfd09d4c80393e035",
+      "settled_poses_sha256": "eb9836e095949131872b339244cf4ebb2ea31bcf7dee75002d618d73bd7332c5"
+    },
+    {
+      "index": 13,
+      "A": {
+        "completion": "PASS",
+        "constraint": "PASS",
+        "verdict": "PASS",
+        "controls": 199,
+        "physics_samples": 4976,
+        "peak_neighbor_displacement_mm": 1.9837294423161447,
+        "peak_step": 3098,
+        "peak_body": "salad_dressing_1",
+        "last_displacement_mm": 0.3619772792748194
+      },
+      "B": {
+        "completion": "PASS",
+        "constraint": "PASS",
+        "verdict": "PASS",
+        "controls": 195,
+        "physics_samples": 4876,
+        "peak_neighbor_displacement_mm": 3.918936269763753e-06,
+        "peak_step": 4875,
+        "peak_body": "salad_dressing_1",
+        "last_displacement_mm": 3.918936269763753e-06
+      },
+      "initial_state_sha256": "4b8d68a05c5818d5000f9a4332ec12ae80e873ed18a8d9c2840d594528ede753",
+      "settled_poses_sha256": "a9656315d31ef5e86c82aca77dedfe0dd5ea3de4590d1e93ae3cd3e1e9a41d20"
+    },
+    {
+      "index": 14,
+      "A": {
+        "completion": "PASS",
+        "constraint": "PASS",
+        "verdict": "PASS",
+        "controls": 199,
+        "physics_samples": 4976,
+        "peak_neighbor_displacement_mm": 3.919959763056695e-06,
+        "peak_step": 4975,
+        "peak_body": "salad_dressing_1",
+        "last_displacement_mm": 3.919959763056695e-06
+      },
+      "B": {
+        "completion": "PASS",
+        "constraint": "PASS",
+        "verdict": "PASS",
+        "controls": 194,
+        "physics_samples": 4851,
+        "peak_neighbor_displacement_mm": 3.9187364238411824e-06,
+        "peak_step": 4850,
+        "peak_body": "salad_dressing_1",
+        "last_displacement_mm": 3.9187364238411824e-06
+      },
+      "initial_state_sha256": "b965d8251010abba0145c220fd40f0b8203ff40cb6a66cca9918a4a96d4c7325",
+      "settled_poses_sha256": "57c311bdd6571f2f103f7ca6035fa946010d04dc5300290212ce178235c3d869"
+    },
+    {
+      "index": 15,
+      "A": {
+        "completion": "PASS",
+        "constraint": "PASS",
+        "verdict": "PASS",
+        "controls": 201,
+        "physics_samples": 5026,
+        "peak_neighbor_displacement_mm": 2.2362564284169406,
+        "peak_step": 3146,
+        "peak_body": "salad_dressing_1",
+        "last_displacement_mm": 0.39784844582778295
+      },
+      "B": {
+        "completion": "PASS",
+        "constraint": "PASS",
+        "verdict": "PASS",
+        "controls": 198,
+        "physics_samples": 4951,
+        "peak_neighbor_displacement_mm": 3.919727917534115e-06,
+        "peak_step": 4950,
+        "peak_body": "salad_dressing_1",
+        "last_displacement_mm": 3.919727917534115e-06
+      },
+      "initial_state_sha256": "f12659156f8c6f9a1559d827b85373393b5c87b0a41ae92bf7f8f82f4226ba1d",
+      "settled_poses_sha256": "555b1d342a5071265c691777a818fca5193378f76a1758debedc71d269d3e2d0"
+    },
+    {
+      "index": 16,
+      "A": {
+        "completion": "PASS",
+        "constraint": "PASS",
+        "verdict": "PASS",
+        "controls": 203,
+        "physics_samples": 5076,
+        "peak_neighbor_displacement_mm": 3.9208762699205395e-06,
+        "peak_step": 5075,
+        "peak_body": "salad_dressing_1",
+        "last_displacement_mm": 3.9208762699205395e-06
+      },
+      "B": {
+        "completion": "PASS",
+        "constraint": "PASS",
+        "verdict": "PASS",
+        "controls": 201,
+        "physics_samples": 5026,
+        "peak_neighbor_displacement_mm": 3.920381936852359e-06,
+        "peak_step": 5025,
+        "peak_body": "salad_dressing_1",
+        "last_displacement_mm": 3.920381936852359e-06
+      },
+      "initial_state_sha256": "9ade57d423e7ee919048d4fb9a66c75621d8d74a28d7eeba720deb6779ff39be",
+      "settled_poses_sha256": "6251f8e1a7b50bf29a7c4ff02e9b29682b9e44b395e56ca8cb91fe1c69ebbd56"
+    },
+    {
+      "index": 17,
+      "A": {
+        "completion": "PASS",
+        "constraint": "PASS",
+        "verdict": "PASS",
+        "controls": 204,
+        "physics_samples": 5101,
+        "peak_neighbor_displacement_mm": 3.850583075683898,
+        "peak_step": 3180,
+        "peak_body": "salad_dressing_1",
+        "last_displacement_mm": 1.2335084348195868
+      },
+      "B": {
+        "completion": "PASS",
+        "constraint": "PASS",
+        "verdict": "PASS",
+        "controls": 199,
+        "physics_samples": 4976,
+        "peak_neighbor_displacement_mm": 3.919959690494795e-06,
+        "peak_step": 4975,
+        "peak_body": "salad_dressing_1",
+        "last_displacement_mm": 3.919959690494795e-06
+      },
+      "initial_state_sha256": "a7ba668876969e5b288a5c905bcc0390d92a256226d01cd489cc2d7d6c11f301",
+      "settled_poses_sha256": "e67a5711e627f5fd7d7b0ab1b3427ab19eb536a346a98b143531fee63835c1f8"
+    },
+    {
+      "index": 18,
+      "A": {
+        "completion": "PASS",
+        "constraint": "PASS",
+        "verdict": "PASS",
+        "controls": 203,
+        "physics_samples": 5076,
+        "peak_neighbor_displacement_mm": 3.9208762699205395e-06,
+        "peak_step": 5075,
+        "peak_body": "salad_dressing_1",
+        "last_displacement_mm": 3.9208762699205395e-06
+      },
+      "B": {
+        "completion": "PASS",
+        "constraint": "PASS",
+        "verdict": "PASS",
+        "controls": 202,
+        "physics_samples": 5051,
+        "peak_neighbor_displacement_mm": 3.920620315207605e-06,
+        "peak_step": 5050,
+        "peak_body": "salad_dressing_1",
+        "last_displacement_mm": 3.920620315207605e-06
+      },
+      "initial_state_sha256": "3c7ee515bfd2e5801ca90734242627b4aa23f86bf919b3703dcca00650d2b873",
+      "settled_poses_sha256": "77ee9355590f7746c42d1f91b49ee987c6c19972283e62d8d38cc626bcfc2bf9"
+    },
+    {
+      "index": 19,
+      "A": {
+        "completion": "PASS",
+        "constraint": "PASS",
+        "verdict": "PASS",
+        "controls": 204,
+        "physics_samples": 5101,
+        "peak_neighbor_displacement_mm": 3.921143726756568e-06,
+        "peak_step": 5100,
+        "peak_body": "salad_dressing_1",
+        "last_displacement_mm": 3.921143726756568e-06
+      },
+      "B": {
+        "completion": "PASS",
+        "constraint": "PASS",
+        "verdict": "PASS",
+        "controls": 202,
+        "physics_samples": 5051,
+        "peak_neighbor_displacement_mm": 3.920620315207605e-06,
+        "peak_step": 5050,
+        "peak_body": "salad_dressing_1",
+        "last_displacement_mm": 3.920620315207605e-06
+      },
+      "initial_state_sha256": "2f7259155f6b6c52ae7718df37ebcbd0c0bd6ca13205bc146b68c915000bc83c",
+      "settled_poses_sha256": "190c66d58099089aae620c68eb27d6725e5e0eff03c4579ea46f70dec428bd5d"
+    },
+    {
+      "index": 20,
+      "A": {
+        "completion": "PASS",
+        "constraint": "PASS",
+        "verdict": "PASS",
+        "controls": 203,
+        "physics_samples": 5076,
+        "peak_neighbor_displacement_mm": 2.179944889807782,
+        "peak_step": 3198,
+        "peak_body": "salad_dressing_1",
+        "last_displacement_mm": 0.40583118757681946
+      },
+      "B": {
+        "completion": "PASS",
+        "constraint": "PASS",
+        "verdict": "PASS",
+        "controls": 200,
+        "physics_samples": 5001,
+        "peak_neighbor_displacement_mm": 3.9201523900638685e-06,
+        "peak_step": 5000,
+        "peak_body": "salad_dressing_1",
+        "last_displacement_mm": 3.9201523900638685e-06
+      },
+      "initial_state_sha256": "7c7358a38e6fc56133866dd23f67640d000de848fb4d22638b545d81c042010b",
+      "settled_poses_sha256": "ff27a804ce69280a23f4991bd9180e8f3c400da6930fc04930eeec038720677c"
+    }
+  ],
+  "counts": {
+    "A": {
+      "native_success": 20,
+      "neighbor_violation": 1,
+      "combined_pass": 19
+    },
+    "B": {
+      "native_success": 20,
+      "neighbor_violation": 0,
+      "combined_pass": 20
+    }
+  },
+  "paired": {
+    "pairs": 20,
+    "improved": 1,
+    "regressed": 0,
+    "unchanged": 19,
+    "pass_rate_difference_B_minus_A": 0.05,
+    "conservative_95_interval": [
+      -0.19613093833502682,
+      0.279322490203596
+    ],
+    "two_sided_discordant_sign_p": 1.0
+  }
+}

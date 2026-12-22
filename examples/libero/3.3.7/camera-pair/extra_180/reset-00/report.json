@@ -1,0 +1,17 @@
+{
+  "verdict": "FAIL",
+  "completion": "FAIL",
+  "constraint": "PASS",
+  "issues": [],
+  "first_observed": null,
+  "first_body": null,
+  "physics_samples": 7001,
+  "controls": 280,
+  "max_displacement": {
+    "body": "salad_dressing_1",
+    "step": 423,
+    "peak_m": 3.898217776795603e-09,
+    "last_m": 3.898217776795603e-09
+  },
+  "first_control": null
+}

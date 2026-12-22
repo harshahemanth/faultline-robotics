@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" role="img" aria-labelledby="title">
+  <title id="title">Faultline</title>
+  <rect x="1" y="1" width="126" height="126" rx="16" fill="#101314"/>
+  <path fill="#ff5726" d="M30 32.5 39.5 23H105V33L96 43.5H55.5V53L49.5 60.5 30 67.5Z
+    M30 72.5 52.5 64.5 59.5 56H95.5V66.5L85.5 77H55.5V98L47 106.5H30Z"/>
+</svg>

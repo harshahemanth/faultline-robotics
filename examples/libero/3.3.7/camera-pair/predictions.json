@@ -1,0 +1,23 @@
+{
+  "platform": "macOS-26.7.3-arm64-arm-64bit",
+  "python": "3.11.15",
+  "torch": "2.15.0",
+  "transformers": "5.22.1",
+  "threads": 4,
+  "conditions": {
+    "canonical": {
+      "inputs_sha256": "e93469056eb282c633e75eec779fee4eaad5a8cf166c92835c4c165aef8ad223",
+      "decisions": 14,
+      "controls": 131,
+      "exact_controls": 131,
+      "max_abs_difference": 0.0
+    },
+    "extra_180": {
+      "inputs_sha256": "28923c194436c8f318a601ad6f5dadb5f245bb5f10786804ef00ade0f189cc5d",
+      "decisions": 28,
+      "controls": 280,
+      "exact_controls": 280,
+      "max_abs_difference": 0.0
+    }
+  }
+}

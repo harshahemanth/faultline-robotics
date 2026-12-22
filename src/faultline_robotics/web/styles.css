@@ -1,0 +1,141 @@
+* { box-sizing: border-box }
+:root {
+  --bg: #0d1013; --panel: #14191d; --line: #2d343a; --muted: #a0acb5;
+  --ink: #f1f4f2; --orange: #ff5726; --ember: #ff8862; --mint: #89e5bd;
+  --blue: #90baff; --gold: #efc47a;
+  --mono: "SFMono-Regular", Consolas, "Liberation Mono", monospace;
+  font: 15px/1.5 -apple-system, BlinkMacSystemFont, "Segoe UI", Helvetica, Arial, sans-serif;
+  background: var(--bg); color: var(--ink); font-variant-numeric: tabular-nums;
+}
+body, h1, h2, p { margin: 0 }
+[hidden] { display: none !important }
+button, input, select {
+  font: inherit; font-size: 13px; color: inherit; border: 1px solid #374047; background: #1c2227;
+  min-height: 35px; border-radius: 7px; padding: 7px 11px; min-width: 0;
+}
+button, select { cursor: pointer }
+button { display: inline-flex; align-items: center; justify-content: center; gap: 8px; font-weight: 550 }
+button:hover, select:hover { border-color: #717b80 }
+button:disabled { opacity: .55; cursor: wait }
+input, select { background: var(--bg); max-width: 100% }
+input::placeholder { color: var(--muted) }
+:focus-visible { outline: 2px solid var(--blue); outline-offset: -2px }
+button.primary { color: #100f0e; background: #ff7345; font-weight: 650; border-color: transparent }
+button.primary:hover { background: #ff936b }
+.wrap { max-width: 1360px; margin: auto; padding-inline: clamp(18px, 4vw, 62px) }
+header { border-bottom: 1px solid var(--line) }
+.bar, .actions, .overview, .panel-title, footer, .reading, .legend, .filters { display: flex; align-items: center; gap: 12px }
+.bar { min-height: 72px; gap: 20px }
+.wordmark { width: 143px; flex: none }
+.wordmark svg { display: block }
+.sub, footer, .legend { color: var(--muted); font-size: 13px }
+#mode { border-left: 1px solid #394147; padding-left: 20px }
+.actions { margin-left: auto; min-width: 0; flex-wrap: wrap; gap: 8px }
+#history { max-width: min(25vw, 310px); text-overflow: ellipsis }
+.overview, .panel-title, footer, .reading { justify-content: space-between }
+.overview { margin: 38px 0 24px }
+.eyebrow, .tag { font: 11px/1.4 var(--mono); text-transform: uppercase; letter-spacing: .09em }
+.eyebrow { color: var(--muted) }
+.eyebrow span { padding-inline: 4px }
+h1, h2, #clipName { overflow-wrap: anywhere }
+h1 { letter-spacing: -.04em; font-size: clamp(27px, 3.2vw, 42px); line-height: 1.16; margin-top: 6px; font-weight: 600 }
+h2 { font-size: 18px; letter-spacing: -.025em; font-weight: 600 }
+.arrow { font-weight: 300; color: #7c8a93; margin-inline: .12em }
+.check { text-align: right; flex: none }
+.check .sub { margin-top: 6px; font-size: 12px }
+.good { color: var(--mint) }
+.bad { color: var(--ember) }
+.warn { color: var(--gold) }
+.neutral { color: var(--muted) }
+.tag { display: inline-flex; align-items: center; gap: 7px; font-weight: bold; white-space: nowrap }
+.tag::before { content: ""; width: 7px; height: 7px; border-radius: 50%; background: currentColor }
+#status { border-radius: 6px; border: 1px solid currentColor; padding: 6px 11px; font-size: 13px }
+#stats, .grid, .metrics { display: grid }
+#stats, aside, article, #video, dialog, #empty { border: 1px solid var(--line); background: var(--panel); border-radius: 12px; overflow: hidden }
+#stats { grid-template-columns: 1.35fr repeat(4,1fr) }
+.stat { padding: 16px 22px; display: flex; flex-direction: column; gap: 4px }
+.stat + .stat { border-left: 1px solid var(--line) }
+.stat strong { font: 500 29px/1.2 var(--mono); letter-spacing: -.04em }
+.stat strong small { font-size: 20px; color: #84919b }
+.grid { grid-template-columns: minmax(300px, 30%) minmax(0, 1fr); gap: 18px; margin: 20px 0; align-items: start }
+.panel-title { padding: 18px 22px; border-bottom: 1px solid var(--line) }
+.filters { gap: 7px; padding: 12px 14px }
+.filters input { width: 100% }
+.filters select { flex-shrink: 0 }
+#list { overflow-y: auto; max-height: 492px; border-top: 1px solid var(--line); scrollbar-color: #495258 transparent }
+#list button {
+  width: 100%; padding: 13px 15px 13px 19px; border: 0; border-bottom: 1px solid #272e33;
+  border-radius: 0; background: transparent; justify-content: space-between; text-align: left;
+}
+#list button:last-child { border-bottom: 0 }
+#list button:hover { background: #20272d }
+#list button[aria-current=true] { background: #26282a; box-shadow: inset 3px 0 var(--orange) }
+#list button > span:first-child { font: 13px/1.5 var(--mono); overflow-wrap: anywhere }
+#list .tag { font-size: 10px; letter-spacing: .05em }
+#list p { padding: 20px }
+#detail { padding: 20px 22px 22px }
+.description { font-size: 15px; line-height: 1.55; margin: 0 0 16px; overflow-wrap: anywhere }
+.metrics { grid-template-columns: repeat(3,1fr); margin-bottom: 20px; gap: 8px }
+.metric { padding: 11px 14px; border-radius: 7px; background: #1d2429 }
+.metric .sub { font-size: 12px }
+.metric strong { font: 500 18px/1.6 var(--mono); letter-spacing: -.035em; display: block }
+.reading { margin: 10px 0 4px; flex-wrap: wrap; gap: 6px }
+.reading strong { font-weight: 550; font-size: 14px; overflow-wrap: anywhere }
+.legend { gap: 14px; font-size: 12px }
+.legend span::before { content: ""; display: inline-block; width: 14px; height: 3px; vertical-align: middle; margin-right: 6px; background: var(--ember) }
+.legend span:first-child::before { background: var(--blue) }
+.chart { display: block; width: 100%; color: var(--muted); overflow: visible; cursor: crosshair }
+.chart text { font: 12px var(--mono) }
+.cursor { font: 12px/1.5 var(--mono); min-height: 18px; color: var(--muted); text-align: center; margin-bottom: 13px }
+table { width: 100%; font-size: 13px; border-collapse: collapse }
+th, td { text-align: right; border-bottom: 1px solid var(--line); padding: 9px 2px }
+th:first-child { text-align: left }
+th { color: var(--muted); font-weight: 500 }
+td { font-family: var(--mono) }
+.provenance { margin-top: 14px; overflow-wrap: anywhere; color: var(--muted); font: 11px/1.5 var(--mono) }
+#issues, .problem, #notice { border-radius: 7px; background: #31291d; color: var(--gold); padding: 12px 14px; font-size: 14px; overflow-wrap: anywhere }
+#issues, #notice { margin-top: 18px }
+.problem + * { margin-top: 14px }
+#video { margin-top: 20px }
+video { width: 100%; display: block; max-height: 65vh; background: #080b0e }
+footer { padding-block: 16px 32px; font-size: 12px }
+dialog { color: var(--ink); padding: 28px; width: min(450px,92vw); overflow-y: auto }
+dialog::backdrop { background: #050607bc }
+dialog p, #empty p { margin: 12px 0 16px; color: var(--muted); font-size: 14px }
+dialog label, dialog input, dialog select, dialog button[type=submit] { display: block; width: 100% }
+dialog label { margin-top: 15px; font-size: 14px }
+dialog input, dialog select { margin-top: 5px; font-size: 15px }
+dialog .panel-title { border: 0; padding: 0 }
+#formMessage, #authMessage { color: var(--gold) }
+#empty { margin: 12vh auto; max-width: 600px; padding: 40px }
+@media (max-width: 940px) {
+  #mode { display: none }
+  .grid { grid-template-columns: 1fr }
+  #list { max-height: 165px }
+  .stat { padding: 14px }
+  .stat strong { font-size: 24px }
+}
+@media (max-width: 670px) {
+  .bar, .overview { flex-wrap: wrap; gap: 12px }
+  .bar { padding-block: 15px }
+  .actions { flex-wrap: wrap; max-width: 100% }
+  .wordmark { width: 125px }
+  #history { max-width: 100%; flex-basis: 100% }
+  .overview { margin: 22px 0 17px }
+  .check { text-align: left; display: flex; align-items: center; gap: 12px }
+  .check .sub { margin-top: 0 }
+  #stats { grid-template-columns: repeat(2,1fr) }
+  .stat:first-child { grid-column: 1 / -1; flex-direction: row; align-items: center; justify-content: space-between }
+  .stat + .stat { border-top: 1px solid var(--line); border-left: 0 }
+  .stat:nth-child(odd):not(:first-child) { border-left: 1px solid var(--line) }
+  .stat { padding: 10px 14px; gap: 1px }
+  .stat strong, .stat strong small { font-size: 21px }
+  .panel-title, #detail { padding: 14px }
+  .metric { padding: 7px 9px }
+  .metric strong { font-size: 14px }
+  .metrics { gap: 5px }
+  .metric .sub, .provenance, .cursor { font-size: 11px }
+  th, td { font-size: 12px }
+  footer { flex-wrap: wrap; gap: 4px }
+}
+#totals { margin: 12px 0 0 2px; white-space: pre-wrap; font-variant-numeric: tabular-nums }

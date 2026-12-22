@@ -1,0 +1,58 @@
+{
+  "03": {
+    "A": {
+      "reset": 3,
+      "weights": "9d1e80d6572b2dec057ea96e8f7758f4fc6f60509330fe54a9e8e66b74019350",
+      "reference": {
+        "actions.parquet": "5beb3e3929b089b3fbd2f86cdbb0e2b3ed922e8f8496832a1bd1bf91cc7685e8",
+        "poses.parquet": "3c1b6b7c5a25e319d34d3607bc4b78c709419b9bd9e5c8819900b9e3c2c7ecab",
+        "inputs.npy": "93354e2e26efd9c254bbeffbd4812dbac4bead79d47e214b6e9ce7f0a0c6debb",
+        "report.json": "b539432addc58eeeb7e52a051c08662a4a791c1878330af4cfb9e3643861522d",
+        "libero.json": "85c024e45e0bda855550b70579d808610e3525457bd59691df6b8700b654b53a"
+      },
+      "matches": 20,
+      "trials": 20
+    },
+    "B": {
+      "reset": 3,
+      "weights": "117a8213f990a891db93ca0de6fd0b63411792fc80a21a0d597df13ba5f4b14c",
+      "reference": {
+        "actions.parquet": "2b5aff7a0c03f674c71e20952f22d727894035dc4e120dc655516ea88a5653b1",
+        "poses.parquet": "6685f71bdfd6b51a38fd06353f9961a939dccf5e55461325b998fd479b793f6c",
+        "inputs.npy": "306a5d8fb11991be9956e757d8c09892fabebdc1f722a31ba4919bd4fbb9bf77",
+        "report.json": "6ed03ef6ab23ec841abacc22b9df99df2b75a71d7d2e5ed80631994db7e6144f",
+        "libero.json": "af235c6909f3f550b1750a4bd9954ec9dcf911880514900041d1c46da87fe063"
+      },
+      "matches": 20,
+      "trials": 20
+    }
+  },
+  "20": {
+    "A": {
+      "reset": 20,
+      "weights": "9d1e80d6572b2dec057ea96e8f7758f4fc6f60509330fe54a9e8e66b74019350",
+      "reference": {
+        "actions.parquet": "759251ff816e0f7332e9ee80652d364143db9c737b527b2f780880a2cf7517d9",
+        "poses.parquet": "674acbe338e9cc3c815404bbbbec7e0cfe98d634367e2b6508ab6839dc16e9e5",
+        "inputs.npy": "1310a5260cddb97223d86a7ffa31300e02a13c16c498344e23131c3322ead9dd",
+        "report.json": "3e47dd42b5209ab112f566f3547d7e004a4b2bddeb7ed936621c8bdeac49eb26",
+        "libero.json": "4145d5b53a1607d45e57de2ea5d71358cf83e8a134276a5dbce05f02c5e78bfd"
+      },
+      "matches": 20,
+      "trials": 20
+    },
+    "B": {
+      "reset": 20,
+      "weights": "117a8213f990a891db93ca0de6fd0b63411792fc80a21a0d597df13ba5f4b14c",
+      "reference": {
+        "actions.parquet": "4a7b72e9918c3c6616923ae36551bbac7006a02879172fc76433c6c37dc249ef",
+        "poses.parquet": "9029a5c612110f25c85fdb1e0b7cb87aed4d7d2fb21c740905aa8ae88ceef29a",
+        "inputs.npy": "fcc9b9a14427f3749a8385684f8db64fd4f729c1ff86107a90c207cfb8f315ec",
+        "report.json": "fa988c0eb76fa7280b28a29c1116a728337ea1617cab66bd8b2df19e90dbae70",
+        "libero.json": "82f7ce12d5f612577aa27d8995f0893a648278912171ecf02cc251099ae22f91"
+      },
+      "matches": 20,
+      "trials": 20
+    }
+  }
+}

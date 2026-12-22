@@ -1,0 +1,90 @@
+# Gate a change in CI
+
+A useful check compares **new candidate recordings** with accepted runs
+from the same starts. Running the repository's sample data checks the
+installation. It cannot detect a change in your own controller.
+
+## Portable command
+
+Record both policies with your normal simulator job. Write each start to
+a named directory under both roots with [matching context](integrations.md).
+Choose a minimum case count based on your evaluation protocol.
+
+```sh
+faultline-robotics compare runs/accepted runs/candidate \
+  --min-pairs 20 --gate all --workers 4 --out runs/review
+```
+
+**Keep `--gate all` (the default) for release checks.** It blocks any
+candidate failure. Missing or incompatible evidence blocks either gate.
+
+> **Warning about `--gate regressions`** · It only blocks a change from
+> PASS to FAIL on completion or overall motion. If motion already failed,
+> moving the same object farther or disturbing a different protected object
+> can still give exit 0. See the [worked examples](comparisons.md#how-a-release-is-gated).
+
+Save `runs/review/`
+even if the step exits nonzero. Your CI can read `junit.xml` without
+a Faultline-specific plugin. For a single saved run, use
+[`faultline-robotics rescore`](trace.md#verdict-policy) to return a status code.
+`faultline-robotics inspect` displays the evidence and can exit successfully even
+when the recorded behavior failed.
+
+## GitHub Action
+
+The [composite action](../action.yml) requires Bash and Python 3.11 or
+newer. It creates an isolated environment by default, installs the action
+checkout, compares the selected paths, writes the GitHub step summary and
+uploads an artifact before applying the gate. A command error before a
+report exists ends the action immediately. Hosted runners need package
+index access or a configured wheel cache.
+
+In this repository the [workflow](../.github/workflows/ci.yml) exercises
+the following step. To try it, run a workflow from your own checkout with
+`actions/checkout`, `actions/setup-python` and this step.
+
+```yaml
+- name: Compare two recorded policy runs
+  uses: ./
+  id: gate
+  with:
+    baseline: examples/libero/3.3.7/A
+    candidate: examples/libero/3.3.7/B
+    gate: all
+    min-pairs: "2"
+    clip: docs/measurements/libero-reset-03-337.mp4
+    artifact-name: paired-evidence
+```
+
+The Action uses the same gates as the CLI. Keep `gate: all` to block every
+candidate failure. The warning above also applies to `gate: regressions`.
+
+For a separate project with access to the action, replace `./` with
+`<owner>/<repository>@<reviewed-full-commit-sha>` using the owner and
+repository from your copy of Faultline. Supply your own
+workspace-relative paths, adjust the minimum and omit the clip if you
+have none. Use unique artifact names for multiple invocations. Set
+`install: "false"` only when the Python executable on PATH can already
+import the installed Faultline package in isolated mode.
+
+The outputs are `verdict`, `counts` (JSON), and `artifact-url`. The bundle
+contains HTML, JSON, Markdown and JUnit XML. A supplied video is embedded
+in the HTML. Download and extract the artifact before opening the HTML.
+GitHub artifact access and retention apply. This workflow requests 14
+days of retention. Avoid uploading sensitive recordings, environment
+identifiers or clips to a public repository.
+
+## Optional pull request comment
+
+The example workflow leaves comments disabled by default. A repository
+maintainer can set the Actions variable `FAULTLINE_PR_COMMENTS` to
+`true` to opt in. The separate job accepts only same-repository pull
+requests and skips Dependabot. It needs permission to write pull request
+comments. No checkout, external scripts from the pull request, or artifact
+downloads run in this job.
+
+The comment summarizes matched counts, verdict and an example violation
+when available. It links to the artifact and updates the prior bot comment.
+Fork pull requests still get a job summary and artifact when checks run.
+Keep the scoring job read-only. See GitHub's [action security guide](https://docs.github.com/en/actions/security-for-github-actions/security-guides/security-hardening-for-github-actions)
+and [artifact documentation](https://github.com/actions/upload-artifact).

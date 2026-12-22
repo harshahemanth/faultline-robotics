@@ -1,0 +1,463 @@
+"use strict";
+(() => {
+  const $ = id => document.getElementById(id);
+  const initial = JSON.parse($("data").textContent);
+  const order = ["regressed", "inconclusive", "still_failing", "improved", "unchanged"];
+  let report, selected, rows;
+  function el(name, className, text) {
+    const node = document.createElement(name);
+    if (className) node.className = className;
+    if (text != null) node.textContent = text;
+    return node;
+  }
+  function tag(value) {
+    if (["regressed", "still_failing", "FAIL"].includes(value)) return "bad";
+    if (["PASS", "improved"].includes(value)) return "good";
+    return value === "unchanged" ? "neutral" : "warn";
+  }
+  const label = value => value.toLowerCase().replaceAll("_", " ");
+  function badge(node, value) {
+    node.className = "tag " + tag(value);
+    node.textContent = label(value);
+    return node;
+  }
+  const mm = v => v == null ? "—" : (v > 0 && v < .01 ? "<0.01" : v.toFixed(2)) + " mm";
+  const time = v => v == null ? "—" : v.toFixed(3) + " s";
+
+  function render(data) {
+    report = data;
+    $("report").hidden = $("download").hidden = false;
+    $("empty").hidden = true;
+    const {baseline, candidate} = data.labels;
+    $("baseline").textContent = baseline;
+    $("candidate").textContent = candidate;
+    document.title = "Faultline · " + baseline + " → " + candidate;
+    badge($("status"), data.verdict);
+    $("gate").textContent = data.gate === "all" ? "Gate on any failure" : "Gate on newly failing checks";
+    $("stats").replaceChildren();
+    const counts = data.counts;
+    $("totals").textContent = data.paired ? "Task completed  " + counts.baseline_completion_passed + " → " +
+      counts.candidate_completion_passed + "   ·   Within limits  " + counts.baseline_constraint_passed +
+      " → " + counts.candidate_constraint_passed + "   ·   Out of " + data.paired + " matched" : "";
+    for (const [name, value, tone] of [
+      ["Matched cases", data.paired, ""], ["Regressed", counts.regressed, "bad"],
+      ["Improved", counts.improved, "good"], ["Still failing", counts.still_failing, "bad"],
+      ["Inconclusive", counts.inconclusive, "warn"],
+    ]) {
+      const stat = el("div", "stat");
+      const score = el("strong", value ? tone : "neutral", value);
+      if (name === "Matched cases") score.append(el("small", "", " / " + data.total));
+      stat.append(el("span", "sub", name), score);
+      $("stats").append(stat);
+    }
+    const messages = [...data.issues];
+    if (data.gate === "regressions" && counts.candidate_failed) {
+      messages.push("Candidate failures remain. This gate can pass a larger movement or a different affected object if motion already failed.");
+    }
+    $("issues").textContent = messages.join(". ");
+    $("issues").hidden = !messages.length;
+    $("schema").textContent = "Faultline  /  " + data.schema;
+    rows = data.cases.slice().sort((a,b) => order.indexOf(a.change) - order.indexOf(b.change));
+    selected = rows[0];
+    $("filter").value = "all";
+    $("query").value = "";
+    listCases();
+    $("list").scrollTop = 0;
+  }
+
+  function listCases() {
+    const filter = $("filter").value;
+    const query = $("query").value.toLowerCase().trim();
+    const visible = rows.filter(row => (filter === "all" || row.change === filter) &&
+      row.case.toLowerCase().includes(query));
+    $("resultCount").textContent = visible.length + " of " + rows.length;
+    const list = $("list");
+    list.replaceChildren();
+    if (!visible.includes(selected)) selected = visible[0];
+    let start = 0;
+    function more() {
+      const page = visible.slice(start, start + 100);
+      for (const row of page) {
+        const button = el("button");
+        button.append(el("span", "", row.case), badge(el("span"), row.change));
+        if (selected === row) button.setAttribute("aria-current","true");
+        button.onclick = () => {
+          list.querySelector("[aria-current]")?.removeAttribute("aria-current");
+          button.setAttribute("aria-current","true");
+          selected = row;
+          showCase();
+        };
+        list.append(button);
+      }
+      start += page.length;
+      if (visible.length > start) {
+        const next = el("button", "", "Show more cases");
+        next.onclick = () => { next.remove(); more(); };
+        list.append(next);
+      }
+    }
+    more();
+    if (!visible.length) list.append(el("p", "sub", "No cases match these filters."));
+    showCase();
+  }
+
+  function describe(row) {
+    const {baseline:a, candidate:b} = row;
+    const messages = [];
+    if (a.completion === "PASS" && b.completion === "PASS") {
+      messages.push("Both runs completed the task.");
+    } else if (a.completion !== b.completion && a.task && b.task) {
+      const baselinePass = a.completion === "PASS";
+      const passed = baselinePass ? a.task : b.task;
+      const failed = baselinePass ? b.task : a.task;
+      messages.push("The " + (baselinePass ? "baseline" : "candidate") + " finished in " +
+        time(passed.elapsed_s) + ". The " + (baselinePass ? "candidate" : "baseline") +
+        " timed out after " + time(failed.elapsed_s) + ".");
+    } else if (a.completion !== b.completion) {
+      messages.push("Only the " + (a.completion === "PASS" ? "baseline" : "candidate") + " completed the task.");
+    } else {
+      messages.push("Neither run completed the task.");
+    }
+    const event = b.first_observed || a.first_observed;
+    if (event) {
+      const who = b.first_observed ? "candidate" : "baseline";
+      const limit = event.rule === "displacement_m" ? mm(event.limit * 1000) : event.limit.toFixed(3) + " rad";
+      const motion = event.rule === "displacement_m" ? "displacement" : "rotation";
+      const value = motion === "rotation" ? " (" + event.value.toFixed(3) + " rad)" : "";
+      messages.push("The " + who + " exceeded the " + limit + " " + motion + " limit for " +
+        event.body + " at step " + event.step + value + ".");
+    } else {
+      messages.push("Both stayed within the movement limits.");
+    }
+    return messages.join(" ");
+  }
+
+  function showCase() {
+    const box = $("detail");
+    box.replaceChildren();
+    const row = selected;
+    $("change").hidden = !row;
+    $("case").textContent = row?.case || "No matching cases";
+    if (!row) {
+      box.append(el("p", "sub", "Clear the search or choose another filter."));
+      return;
+    }
+    badge($("change"), row.change);
+    const {baseline:a, candidate:b, identity} = row;
+    if (row.problem) {
+      const notes = [row.problem];
+      for (const side of ["baseline", "candidate"]) {
+        for (const issue of row[side]?.issues || []) notes.push(side + " · " + issue);
+      }
+      box.append(el("p", "problem", notes.join(" · ")));
+      if (!a || !b) return;
+    } else {
+      box.append(el("p", "description", describe(row)));
+    }
+    const metrics = el("div", "metrics");
+    const first = b.first_observed || a.first_observed;
+    const firstLabel = !b.first_observed && first ? "Baseline violation" : "First violation";
+    const taskView = a.task && b.task && !first && (a.completion === "FAIL" || b.completion === "FAIL");
+    const closeCount = t => t.close_commands + " / " + t.controls;
+    const readings = taskView ?
+      [["Baseline lift",mm(a.task.peak_rise_mm)],["Candidate lift",mm(b.task.peak_rise_mm)],
+        ["Candidate closes",closeCount(b.task)]] :
+      [[firstLabel,time(first?.seconds)],["Candidate peak",mm(b.peak_mm)],["Last sample",mm(b.last_mm)]];
+    for (const [name,value] of readings) {
+      const metric = el("div","metric");
+      metric.append(el("div","sub",name), el("strong","",value));
+      metrics.append(metric);
+    }
+    box.append(metrics);
+    if (!row.problem && a.movement && b.movement && (taskView || a.body === b.body)) {
+      const heading = el("div", "reading");
+      const legend = el("div", "legend");
+      legend.append(el("span","","Baseline"), el("span","","Candidate"));
+      const title = taskView ? "Lift above start · " + b.task.target : "Displacement · " + b.body;
+      heading.append(el("strong","",title), legend);
+      const graph = el("div");
+      box.append(heading, graph);
+      plot(graph,a,b,taskView);
+    } else if (a.body !== b.body) {
+      box.append(el("p","sub","Measurements concern different objects. Baseline · " + a.body + " / Candidate · " + b.body));
+    } else if (!a.movement || !b.movement) {
+      box.append(el("p","sub","For a step plot, compare this individual pair. " + b.body));
+    }
+    const table = el("table");
+    const header = el("tr");
+    for (const title of ["Check","Baseline","Candidate"]) header.append(el("th","",title));
+    table.append(header);
+    for (const [name,field] of [["Task completion","completion"],["Movement limits","constraint"],["Peak displacement","peak_mm"]]) {
+      const line = el("tr");
+      line.append(el("th","",name));
+      for (const side of [a,b]) {
+        line.append(field === "peak_mm" ? el("td","",mm(side[field])) : el("td",tag(side[field]),side[field]));
+      }
+      table.append(line);
+    }
+    if (taskView) {
+      for (const [name,format] of [["Close commands",closeCount],["Elapsed time",t => time(t.elapsed_s)]]) {
+        const line = el("tr");
+        line.append(el("th","",name),el("td","",format(a.task)),el("td","",format(b.task)));
+        table.append(line);
+      }
+    }
+    const info = el("div","provenance",identity.engine + "   /   " + (1000 * b.dt).toLocaleString("en-US",{maximumSignificantDigits:5}) +
+      " ms per step   /   " + b.samples.toLocaleString("en-US") + " candidate samples");
+    box.append(table,info);
+  }
+
+  function plot(box,a,b,taskView) {
+    const width = Math.max(235, box.clientWidth);
+    const height = width < 480 ? 174 : 196;
+    const end = Math.max((a.samples - 1) * a.dt, (b.samples - 1) * b.dt, b.dt);
+    const limit = b.limit_mm;
+    const max = (taskView ? Math.max(a.task.peak_rise_mm,b.task.peak_rise_mm,1) :
+      Math.max(limit, a.peak_mm, b.peak_mm, .001)) * 1.16;
+    const curve = run => taskView ? run.lift : run.movement;
+    const x = t => 49 + (width - 70) * t / end;
+    const y = m => height - 29 - (height - 46) * m / max;
+    const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+    function add(type, attrs, text) {
+      const node = document.createElementNS(svg.namespaceURI, type);
+      for (const [k,v] of Object.entries(attrs)) node.setAttribute(k,v);
+      if (text !== undefined) node.textContent = text;
+      svg.append(node);
+      return node;
+    }
+    svg.setAttribute("viewBox", "0 0 " + width + " " + height);
+    svg.setAttribute("class","chart");
+    svg.setAttribute("role","img");
+    svg.setAttribute("aria-label",taskView ? "Lift above the starting height in millimeters over time in seconds." :
+      "Displacement in millimeters over time in seconds. The limit is " + mm(limit) + ".");
+    const text = (tx, ty, s, anchor, color) => add("text", {x:tx, y:ty, fill:color || "currentColor", "text-anchor":anchor || "middle"},s);
+    const line = (x1,y1,x2,y2,stroke,dash="none") => add("line",{x1,y1,x2,y2,stroke,"stroke-dasharray":dash});
+    for (let i=0; i<=4; i++) {
+      const v = max * i / 4;
+      line(x(0),y(v),x(end),y(v),"#30383e");
+      text(x(0)-9,y(v)+4,String(+v.toPrecision(3)),"end");
+    }
+    const ticks = width < 440 ? 3 : 6;
+    for (let i=0; i<=ticks; i++) {
+      const t = end * i / ticks;
+      text(x(t),height-7, +t.toPrecision(3) + "s");
+    }
+    if (!taskView) {
+      line(x(0),y(limit),x(end),y(limit),"#dbad63","5 4");
+      text(x(0)+5,y(limit)-7,+limit.toPrecision(4)+" mm limit","start","#efc47a");
+    }
+    for (const [run,color] of [[a, "#90baff"], [b, "#ff8155"]]) {
+      const points = curve(run).map(([s,m]) => x(s * run.dt)+","+y(m)).join(" ");
+      add("polyline",{points,stroke:color,"stroke-width":2.3,fill:"none","stroke-linejoin":"round"});
+    }
+    const event = b.first_observed || a.first_observed;
+    if (event) {
+      const color = b.first_observed ? "#ff8155" : "#90baff";
+      const run = b.first_observed ? b : a;
+      const location = run.movement.find(([s]) => s === event.step);
+      line(x(event.seconds),y(0),x(event.seconds),y(max),color,"3 4");
+      if (location) add("circle",{cx:x(event.seconds),cy:y(location[1]),r:4,stroke:"#15191d","stroke-width":2,fill:color});
+    }
+    const pointer = line(0,y(0),0,y(max),"#d7dfeb");
+    pointer.setAttribute("visibility","hidden");
+    const caption = "Hover for sampled readings · mm";
+    const cursor = el("div","cursor",caption);
+    svg.onpointermove = e => {
+      const rect = svg.getBoundingClientRect();
+      const px = Math.min(x(end), Math.max(x(0), (e.clientX - rect.left) * width / rect.width));
+      const target = (px-x(0)) * end / (x(end)-x(0));
+      pointer.setAttribute("x1",px);
+      pointer.setAttribute("x2",px);
+      pointer.setAttribute("visibility","visible");
+      function nearest(run) {
+        if (target > (run.samples-1)*run.dt) return "ended";
+        const [s,m] = curve(run).reduce((p,v) => Math.abs(v[0]*run.dt-target)<Math.abs(p[0]*run.dt-target) ? v:p);
+        return time(s*run.dt) + " · " + mm(m);
+      }
+      cursor.textContent = "Baseline " + nearest(a) + "  /  Candidate " + nearest(b);
+    };
+    svg.onpointerleave = () => {
+      cursor.textContent = caption;
+      pointer.setAttribute("visibility","hidden");
+    };
+    box.replaceChildren(svg,cursor);
+  }
+  let timeout;
+  window.addEventListener("resize", () => {
+    clearTimeout(timeout);
+    if (report) timeout = setTimeout(showCase,120);
+  });
+  $("query").oninput = $("filter").onchange = listCases;
+  $("download").onclick = () => {
+    const link = el("a");
+    link.download = "comparison.json";
+    link.href = URL.createObjectURL(new Blob([JSON.stringify(report)],{type:"application/json"}));
+    link.click();
+    setTimeout(() => URL.revokeObjectURL(link.href), 1000);
+  };
+  if (initial.report) {
+    render(initial.report);
+    if (initial.clip) {
+      $("video").hidden = false;
+      $("watch").hidden = false;
+      $("watch").onclick = () => $("video").scrollIntoView({block:"start"});
+      $("clipName").textContent = initial.clip.name;
+      $("clip").src = "data:video/mp4;base64," + initial.clip.video;
+      $("saveClip").onclick = () => {
+        const link = el("a");
+        link.download = initial.clip.name;
+        link.href = $("clip").src;
+        link.click();
+      };
+    }
+    return;
+  }
+
+  // The server provides identifiers only. No local filesystem paths are accepted.
+  let token = "", active = 0, controllers = [], maxTrials = 0, choice = 0;
+  $("mode").textContent = "Workspace";
+  const notice = msg => { $("notice").textContent = msg; $("notice").hidden = !msg; };
+  async function api(path, body) {
+    const options = {headers:{},cache:"no-store",redirect:"error"};
+    if (token) options.headers.Authorization = "Bearer " + token;
+    if (body) {
+      options.method = "POST";
+      options.headers["Content-Type"] = "application/json";
+      options.body = JSON.stringify(body);
+    }
+    const result = await fetch("/api/" + path,options);
+    if (result.status === 401) {
+      $("setup").close();
+      $("authMessage").textContent = token ? "That token was rejected." : "";
+      if (!$("auth").open) $("auth").showModal();
+      token = "";
+      throw new Error("Access token required");
+    }
+    const response = await result.json();
+    if (!result.ok) throw new Error(response.error || "Request failed");
+    return response;
+  }
+  const option = (id,title) => new Option(title,id);
+  async function history(id) {
+    const page = await api("comparisons");
+    const entries = page.items;
+    controllers = page.controllers;
+    maxTrials = page.max_trials;
+    $("modeChoice").hidden = !controllers.length;
+    $("new").hidden = false;
+    $("history").hidden = !entries.length;
+    $("history").replaceChildren(...entries.map(item =>
+      option(item.id, item.baseline + " → " + item.candidate + " · " + (item.verdict || item.status) +
+        " · " + new Date(item.created_at).toLocaleString())));
+    if (id) $("history").value = id;
+    return entries;
+  }
+  async function openRun(id) {
+    const ticket = ++active;
+    $("empty").hidden = $("report").hidden = $("download").hidden = true;
+    try {
+      const result = await api("comparisons/" + id);
+      if (ticket !== active) return;
+      if (["running","queued"].includes(result.status)) {
+        const detail = result.kind === "sweep" ? " · " + result.progress + " / " + result.min_pairs + " pairs" : "";
+        notice(result.baseline + " → " + result.candidate + " · " + result.status + detail + "…");
+        setTimeout(() => { if (ticket === active) openRun(id); },700);
+        return;
+      }
+      if (result.status === "error") throw new Error(result.error);
+      notice(result.output ? "Saved trials in " + result.output + " · seed " + result.seed : "");
+      render(result.report);
+      await history(id);
+    } catch (error) { if (ticket === active) notice(error.message); }
+  }
+  async function initialize() {
+    try {
+      const entries = await history();
+      if ($("auth").open) $("auth").close();
+      notice("");
+      if (entries.length) await openRun(entries[0].id);
+      else $("empty").hidden = false;
+    } catch (error) { notice(error.message); }
+  }
+  $("auth").oncancel = e => e.preventDefault();
+  $("login").onsubmit = e => {
+    e.preventDefault();
+    token = $("password").value;
+    $("password").value = "";
+    initialize();
+  };
+  $("history").onchange = () => openRun($("history").value);
+  $("cancel").onclick = () => $("setup").close();
+  $("new").onclick = $("start").onclick = () => {
+    $("setup").showModal();
+    choose();
+  };
+  $("inputMode").onchange = choose;
+  $("rule").onchange = () => {
+    $("gateWarning").hidden = $("rule").value !== "regressions";
+  };
+  async function choose() {
+    const ticket = ++choice;
+    const fresh = $("inputMode").value === "fresh";
+    $("guide").textContent = fresh ?
+      "Run two built-in controllers on the same varied obstacle positions. Each trial saves two new recordings." :
+      "Select two suites with matching case names or two individual recordings.";
+    $("seedLabel").hidden = !fresh;
+    $("seed").disabled = !fresh;
+    $("limitName").textContent = fresh ? "Paired trials" : "Minimum matched cases";
+    $("min").max = fresh ? maxTrials : 10000;
+    $("min").value = fresh ? 10 : 1;
+    $("submit").textContent = fresh ? "Run trials" : "Compare recordings";
+    if (fresh) {
+      for (const id of ["left","right"]) {
+        $(id).replaceChildren(...controllers.map(name => option(name,name)));
+      }
+      $("right").selectedIndex = 1;
+      $("formMessage").textContent = "";
+      $("submit").disabled = false;
+      return;
+    }
+    $("formMessage").textContent = "Looking for recordings…";
+    $("submit").disabled = true;
+    try {
+      const items = [];
+      let offset = 0;
+      while ($("setup").open) {
+        const page = await api("recordings?limit=500&offset=" + offset);
+        if (ticket !== choice) return;
+        items.push(...page.items.filter(item => item.kind !== "test"));
+        offset += page.items.length;
+        if (!page.items.length || offset >= page.total) break;
+      }
+      items.sort((a,b) => Number(b.kind==="suite") - Number(a.kind==="suite"));
+      for (const id of ["left","right"]) {
+        $(id).replaceChildren(...items.map(item =>
+          option(item.id, item.id + (item.cases ? " · " + item.cases + " cases" : ""))));
+      }
+      if (!items.length && controllers.length) {
+        $("inputMode").value = "fresh";
+        return choose();
+      }
+      if (!items.length) throw new Error("No recordings found. Mount a folder containing your recording directories.");
+      $("right").selectedIndex = Math.min(1,items.length-1);
+      $("formMessage").textContent = "";
+      $("submit").disabled = false;
+    } catch (error) { if (ticket === choice) $("formMessage").textContent = error.message; }
+  }
+  $("options").onsubmit = async e => {
+    e.preventDefault();
+    $("submit").disabled = true;
+    try {
+      const fresh = $("inputMode").value === "fresh";
+      const count = Number($("min").value);
+      const extra = fresh ? {trials:count,seed:Number($("seed").value)} : {min_pairs:count};
+      const job = await api(fresh ? "sweeps" : "comparisons",{
+        baseline:$("left").value,candidate:$("right").value,gate:$("rule").value,...extra});
+      $("setup").close();
+      await history(job.id);
+      await openRun(job.id);
+    } catch (error) { $("formMessage").textContent = error.message; }
+    finally { $("submit").disabled = false; }
+  };
+  initialize();
+})();

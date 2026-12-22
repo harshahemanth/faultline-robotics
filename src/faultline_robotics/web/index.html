@@ -1,0 +1,102 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="color-scheme" content="dark">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; base-uri 'none'; form-action 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; connect-src CONNECT_POLICY; media-src data:; img-src data:">
+<title>Faultline · Policy comparison</title>
+<style><!--STYLES--></style>
+</head>
+<body>
+<header><div class="wrap bar">
+  <div class="wordmark"><!--BRAND--></div>
+  <span id="mode" class="sub">Comparison report</span>
+  <div class="actions">
+    <select id="history" aria-label="Run history" hidden></select>
+    <button id="new" class="primary" hidden>+ New comparison</button>
+    <button id="watch" hidden>▷ Video</button>
+    <button id="download" hidden><svg aria-hidden="true" width="15" height="15" viewBox="0 0 16 16"><path d="M8 1v9m-4-4 4 4 4-4M2 11v3h12v-3" fill="none" stroke="currentColor" stroke-width="1.5"/></svg> Export JSON</button>
+  </div>
+</div></header>
+<main class="wrap">
+  <noscript>JavaScript is required to inspect this report. The same comparison is available in comparison.json.</noscript>
+  <div role="status" id="notice" hidden></div>
+  <section id="empty" hidden>
+    <div class="eyebrow">Workspace</div>
+    <h1>Compare two policy runs</h1>
+    <p>Choose two recordings or suites from the mounted workspace. Faultline will check the starting states and score both runs again.</p>
+    <button id="start" class="primary">Choose recordings</button>
+  </section>
+  <section id="report" hidden>
+    <div class="overview">
+      <div>
+        <div class="eyebrow">Baseline <span>→</span> Candidate</div>
+        <h1><span id="baseline"></span> <span class="arrow">→</span> <span id="candidate"></span></h1>
+      </div>
+      <div class="check"><span id="status"></span><div class="sub" id="gate"></div></div>
+    </div>
+    <div id="stats"></div>
+    <div id="totals" class="sub"></div>
+    <p id="issues" hidden></p>
+    <div class="grid">
+      <aside>
+        <div class="panel-title"><h2>Cases</h2><span id="resultCount" class="sub"></span></div>
+        <div class="filters">
+          <input type="search" id="query" placeholder="Find a case" aria-label="Find a case">
+          <select id="filter" aria-label="Filter cases">
+            <option value="all">All changes</option>
+            <option value="regressed">Regressed</option>
+            <option value="improved">Improved</option>
+            <option value="still_failing">Still failing</option>
+            <option value="unchanged">Unchanged</option>
+            <option value="inconclusive">Inconclusive</option>
+          </select>
+        </div>
+        <div id="list"></div>
+      </aside>
+      <article>
+        <div class="panel-title"><h2 id="case"></h2><span id="change"></span></div>
+        <div id="detail"></div>
+      </article>
+    </div>
+    <div id="video" hidden>
+      <div class="panel-title"><h2>Attached video</h2><span id="clipName" class="sub"></span><button id="saveClip">Save MP4</button></div>
+      <video id="clip" controls playsinline preload="metadata"></video>
+    </div>
+    <footer><span id="schema"></span><span>Verdicts use every recorded physics step.</span></footer>
+  </section>
+</main>
+<dialog id="setup" aria-labelledby="setupTitle">
+  <form id="options">
+    <div class="panel-title"><h2 id="setupTitle">New comparison</h2><button type="button" id="cancel" aria-label="Close">×</button></div>
+    <label id="modeChoice" hidden>Input
+      <select id="inputMode"><option value="saved">Saved recordings</option><option value="fresh">Fresh MuJoCo trials</option></select>
+    </label>
+    <p id="guide"></p>
+    <label>Baseline <select required id="left"></select></label>
+    <label>Candidate <select required id="right"></select></label>
+    <label>Block a release on
+      <select id="rule" aria-describedby="gateWarning"><option value="all">Any candidate failure</option><option value="regressions">Newly failing checks only</option></select>
+    </label>
+    <p id="gateWarning" class="problem" hidden>If motion already failed, a larger movement or a different affected object can pass. Only a change from PASS to FAIL on completion or overall motion counts.</p>
+    <label><span id="limitName">Minimum matched cases</span> <input type="number" id="min" min="1" max="10000" value="1" required></label>
+    <label id="seedLabel" hidden>Random seed <input type="number" id="seed" min="0" max="4294967295" value="0"></label>
+    <p class="sub">Missing or incompatible data always blocks a release.</p>
+    <p id="formMessage" role="alert"></p>
+    <button type="submit" id="submit" class="primary">Compare recordings</button>
+  </form>
+</dialog>
+<dialog id="auth" aria-labelledby="authTitle">
+ <form id="login">
+  <h2 id="authTitle">Connect to this workspace</h2>
+  <p>Enter your Faultline access token. It stays in this tab until you reload or close it.</p>
+  <label>Token <input id="password" autocomplete="off" type="password" required></label>
+  <p id="authMessage" role="alert"></p>
+  <button type="submit" class="primary">Connect</button>
+ </form>
+</dialog>
+<script type="application/json" id="data"><!--DATA--></script>
+<script><!--APP--></script>
+</body>
+</html>

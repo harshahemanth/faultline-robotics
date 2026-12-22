@@ -1,0 +1,170 @@
+# Trace contract v1
+
+Each episode lives in a new directory. The Python reference implementation is in
+[`trace.py`](../src/faultline_robotics/trace.py) and [`scoring.py`](../src/faultline_robotics/scoring.py).
+For comparisons across policy versions, also save the
+[execution context](integrations.md#keep-an-existing-simulator-loop).
+
+## Record your own episode
+
+After the [base install](../README.md#install-from-source),
+try [`examples/record_episode.py`](../examples/record_episode.py). Run from
+the checkout root and choose a new output directory each time.
+
+```sh
+python examples/record_episode.py runs/placement
+faultline-robotics inspect runs/placement
+```
+
+The example writes `manifest.json` and `states.parquet`. The can reaches
+the goal. At step 42 the bottle moves 12 mm, exceeding its 10 mm limit.
+The final position alone would hide the failure.
+
+For a [paired comparison](integrations.md#keep-an-existing-simulator-loop),
+run `python examples/record_episode.py --pair runs/pair`. Each side also
+gets a `context.json` file from `Context.save` so Faultline can match the
+two starts. The single-episode command above remains useful for inspection.
+
+To adapt the example to your own policy, keep your simulator's control
+loop and change the following inputs.
+
+1. Set the body names, goal and limits in `Scenario`. The example uses
+   100 integrations, so `steps=101` includes the reference sample.
+   Set this count before recording. Shortening it after a crash can hide
+   a truncated run.
+2. Replace `synthetic_readings()` with your stream of
+   `(step, target_xyz, released, neighbor_xyz, neighbor_wxyz)`. Use one
+   world frame, metres and unit quaternions in `(w, x, y, z)` order.
+   Report actual release state. A gripper command alone cannot establish
+   release.
+3. Pass your own `source` label and the measured settling result to
+   `record_transfer`. Capture step 0 before the first action, then every
+   integration. If an action spans 20 steps, record all 20 poses. Use
+   `None` for missing values and preserve gaps in the physics clock.
+4. Call `save(trace, new_directory)` for inspection or
+   `context.save(trace, new_directory)` for comparisons. Point
+   `faultline-robotics inspect` at the directory. Use
+   `faultline-robotics rescore new_directory --json` for a CI job.
+
+For NumPy inputs, use Python numbers for the scenario and physics step.
+For example, pass `goal=tuple(map(float, goal_xyz))` and `step=int(i)`.
+The pose inputs to `capture` accept arrays and are copied immediately.
+
+With MuJoCo installed, `from faultline_robotics.sim import capture_pose` gives you
+a [helper](../src/faultline_robotics/sim.py) that refreshes and copies world poses
+by body name. Use `capture_pose(model, data, recorder, step, released=released)`
+at the baseline and after each `mj_step`. Your simulator supplies the
+release signal.
+
+### Assert a result in Python
+
+Install pytest with `python -m pip install -e '.[dev]'`. Save the following
+as `runs/test_placement.py` and run
+`python -m pytest -q runs/test_placement.py` from the checkout root. The test
+**intentionally fails** for the example above. Use the path to a new
+candidate recording when testing a changed policy.
+
+```python
+from faultline_robotics import Outcome, load, score
+
+
+def test_placement():
+    report = score(load("runs/placement"))
+    assert report.verdict == Outcome.PASS, report
+```
+
+In a live test you can pass `recorder.finish()` directly to `score`.
+Re-evaluating a saved recording checks that episode only. To test a fix,
+reset your simulator and collect fresh actions and poses. Automatic
+[test export](regression.md) is limited to the built-in tabletop.
+
+## Manifest
+
+`manifest.json` contains a `schema` of `faultline.trace/1`, a source label, a boolean
+`settled` supplied by the recorder, and a `scenario` with all fields below.
+Lengths are metres in a single world frame. Time is seconds and angles are radians.
+
+| Field | Meaning |
+| --- | --- |
+| steps | Planned number of samples including the settled reference at step 0 |
+| goal, goal_radius | Target centre [x, y, z] and inclusive distance tolerance |
+| dt, control_interval | Physics timestep and number of physics steps per action |
+| hold_steps | Number of final samples that require a released target inside the goal |
+| target, neighbor | Distinct names of bodies bound to the two roles |
+| max_displacement, max_rotation | Maximum permitted distance and shortest orientation change from the reference pose |
+
+## Step table
+
+`states.parquet` uses this column order. Coordinates are float64. The v1
+reader requires nullable Arrow fields even when every value is present.
+
+| Columns | Type or convention |
+| --- | --- |
+| step | int64, strictly increasing from 0 through steps − 1 |
+| released | bool indicating that the gripper has released the target |
+| target_x, target_y, target_z | World position of the target |
+| neighbor_x, neighbor_y, neighbor_z | World position of the protected body |
+| neighbor_qw, neighbor_qx, neighbor_qy, neighbor_qz | Unit quaternion in scalar-first order |
+
+The recorder copies mutable inputs immediately. Supply nulls for missing measurements.
+Never renumber a trace to conceal gaps. The producer must verify settling, units,
+body bindings, clock alignment and sample rate. These cannot be inferred from the
+positions alone. With MuJoCo, synchronize derived body poses with the integrated
+state before capture. See [MuJoCo's computation notes](https://mujoco.readthedocs.io/en/stable/computation/).
+
+## Verdict policy
+
+- Completion requires release and goal occupancy during the entire planned final
+  window, from step `steps - hold_steps` through step `steps - 1`. Missing
+  samples never move this window earlier. A recorded unreleased target or a
+  valid out-of-goal position in this window proves failure even when the other
+  signal is missing. This checks persistence, without inferring velocity or contact force.
+- The neighbor constraint fails on any observed displacement or rotation above its
+  limit. There is no implicit smoothing. Displacement wins a tie at the same step.
+- A missing baseline or invalid clock makes the recording inconclusive. Gaps,
+  nonfinite values, missing signals or invalid quaternions prevent the affected
+  check from passing. A confirmed violation remains a failure even if a later
+  sample is absent. The first observed violation may follow an unobserved one.
+- Any failed check gives FAIL. Otherwise an inconclusive check gives
+  INSUFFICIENT_DATA. Only two passing checks yield PASS.
+- With `rescore --json`, exit 2 with an `INSUFFICIENT_DATA` report on stdout
+  means the episode was scored but is inconclusive. Exit 2 with empty stdout
+  and a diagnostic on stderr means the input or command could not be processed.
+
+The trace supports offline evaluation. For the built-in tabletop, the
+[regression workflow](regression.md) saves a separate `start.json` with
+scene identity, simulator settings, full initial integration state and
+controller metadata. Offline readers ignore this optional file.
+A passing trace applies only to the specified rules and recorded episode.
+
+## Experimental LIBERO evidence
+
+The [LIBERO reader](../src/faultline_robotics/libero.py) uses a separate manifest
+`libero.json` with schema `faultline.libero/1`. Its fixed task, five protected
+bodies, native termination predicate and dynamic episode length differ from
+the tabletop. A directory containing both manifests is rejected by the CLI.
+
+- `poses.parquet` holds step zero plus one row per 2 ms integration.
+  The six free bodies have world positions in metres and wxyz quaternions.
+- `actions.parquet` records zero-based control indices, the seven controls
+  and the observed LIBERO success bit. The first control covers steps 1–25.
+  A breach at step `k` belongs to interval `(k - 1) // 25`. This indicates
+  when it happened. Earlier actions may also contribute.
+- Completion uses the native success bit or the full 280-control horizon.
+  A gap, failed settle, simulator warning or partial negative blocks a pass.
+  A confirmed neighbor violation survives later interruption when the
+  baseline and clock remain valid.
+- `max_displacement` reports the largest observed translation among the five
+  protected bodies, its step and the last reading of that same body. A missing
+  last reading is null. The body with the largest translation can differ from
+  the first one to exceed either its translation or rotation limit.
+- `task_motion` reports the largest rise in target height above baseline in
+  metres, the number of positive Panda gripper commands and the first such
+  zero-based control, or null when none occurred. An inconclusive task has
+  no motion summary. These measurements do not change the native predicate.
+  The CLI prints positive translations below one micrometre as `<0.001 mm`.
+  JSON retains the measured values in metres.
+
+See the [fixed rules and environment](../experiments/libero/README.md#fixed-protocol)
+and the [recorded cases](../examples/libero/). The same offline CLI and exit
+codes apply to both formats.
