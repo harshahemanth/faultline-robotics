@@ -66,8 +66,19 @@ explains the HTML, JSON, Markdown and JUnit XML reports.
 
 ## Other tools
 
-- `server` starts the [local dashboard](https://github.com/harshahemanth/faultline-robotics/blob/main/docs/dashboard.md).
-- `mcp` exposes recorded evidence through an [MCP server](https://github.com/harshahemanth/faultline-robotics/blob/main/docs/mcp.md).
+Install the `server` extra, then use `serve` to start the
+[local dashboard](https://github.com/harshahemanth/faultline-robotics/blob/main/docs/dashboard.md)
+for the recordings from the quickstart.
+
+```sh
+python -m pip install 'faultline-robotics[server]==0.1.0a1'
+faultline-robotics serve --root faultline-demo
+```
+
+Open `http://127.0.0.1:8765/` in your browser.
+
+The `mcp` command exposes recorded evidence through an
+[MCP server](https://github.com/harshahemanth/faultline-robotics/blob/main/docs/mcp.md).
 
 The [repository](https://github.com/harshahemanth/faultline-robotics)
 includes the recorded LIBERO examples and video. Simulation results do not

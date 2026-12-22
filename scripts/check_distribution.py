@@ -55,9 +55,13 @@ def check_archives(wheel: Path, source: Path) -> None:
             "MANIFEST.in",
             "pyproject.toml",
             "setup.cfg",
+            "setup.py",
             "PKG-INFO",
         }
         for item in archive:
+            assert (item.uid, item.gid, item.uname, item.gname) == (0, 0, "", ""), (
+                f"Unexpected ownership metadata in {item.name}"
+            )
             assert item.isfile() or item.isdir(), item.name
             if item.isdir():
                 continue
@@ -73,6 +77,7 @@ def check_archives(wheel: Path, source: Path) -> None:
             "PYPI.md",
             "LICENSE",
             "pyproject.toml",
+            "setup.py",
         ):
             assert archive.extractfile(f"{stem}/{name}").read() == (ROOT / name).read_bytes(), (
                 name
@@ -125,9 +130,15 @@ def quickstart_commands() -> tuple[str, str]:
         f"{DIST} init\n"
         "python mujoco_pair.py runs/route"
     )
-    for filename in ("README.md", "PYPI.md"):
+    dashboard = (
+        f"python -m pip install '{DIST}[server]=={VERSION}'\n{DIST} serve --root faultline-demo"
+    )
+    for filename, blocks in (
+        ("README.md", (demo, route)),
+        ("PYPI.md", (demo, route, dashboard)),
+    ):
         page = (ROOT / filename).read_text(encoding="utf-8")
-        for block in (demo, route):
+        for block in blocks:
             assert f"```sh\n{block}\n```" in page, f"Update the quickstart in {filename}"
     return demo, route
 
