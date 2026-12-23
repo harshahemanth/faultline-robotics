@@ -7,7 +7,9 @@ The policy itself can use vision, language or other signals.
 
 For a drawer, a custom success signal or more than one protected object,
 use the [multi-object recording guide](tasks.md). The route example
-below uses the original placement and release check.
+below uses the original placement and release check. If your environment
+holds an action over several physics steps, try the
+[Gymnasium keypad](#gymnasium-with-physics-substeps).
 
 ## Use a different MuJoCo scene
 
@@ -224,6 +226,48 @@ information to reconstruct an arbitrary simulator.
 
 After collecting both runs, [compare the directories](comparisons.md#what-counts-as-a-match).
 To test a fix, collect fresh samples from the updated controller.
+
+## Gymnasium with physics substeps
+
+The [keypad example](../examples/gymnasium_keypad.py) runs a custom
+Gymnasium environment on CPU. Both controllers press Confirm. One also
+disturbs Cancel between observations. From this checkout, run the
+following in a Python 3.11+ virtual environment.
+
+```sh
+python -m pip install '.[sim]' 'gymnasium==0.29.1'
+python examples/gymnasium_keypad.py runs/keypad
+faultline-robotics inspect runs/keypad/both-keys
+```
+
+Open **`runs/keypad/report/index.html`**. The environment holds an action
+for 50 physics steps of 1 ms each. Its four observations at steps 0, 50,
+100 and 150 show at most 0.56 mm of Cancel movement. Faultline records
+all 151 samples. Cancel crosses 3 mm at step 65 and peaks at 4.77 mm at
+step 75. Pressing only Confirm fixes the violation.
+
+### Where to record
+
+| What your environment exposes | How to capture a run |
+| --- | --- |
+| One physics step per call to `env.step()` | Capture the settled reset and each step before any reset. |
+| A callback or editable loop for every physics substep | Call `recorder.capture(physics_step)` just after each integration, as in `Keypad.step`. |
+| A complete timestamped history returned in `info` | Copy each original sample into a [TaskRecorder](tasks.md#record-from-another-simulator). |
+| Only the final state of a multi-step action | Instrument the simulator first. A wrapper observing only the endpoints cannot recover the motion in between. |
+
+The example's `after_physics` callback belongs to `Keypad`. The
+[Gymnasium step API](https://gymnasium.farama.org/api/env/#gymnasium.Env.step)
+does not require a substep callback. For example, the
+[Gymnasium 0.29.1 MuJoCo implementation](https://github.com/Farama-Foundation/Gymnasium/blob/v0.29.1/gymnasium/envs/mujoco/mujoco_env.py)
+can advance several frames in one MuJoCo call. Check your environment
+before reusing this pattern.
+
+Reset and settle before creating each recorder. Keep the original step
+numbers, expected horizon and physics timestep. End the recording on
+termination or truncation, save any partial trace and detach the callback
+before reset. Gaps block a pass. This example covers one environment
+without automatic resets. Vectorized and auto-reset environments need
+separate episode boundaries and the terminal state for each instance.
 
 ## LeRobot policies
 
