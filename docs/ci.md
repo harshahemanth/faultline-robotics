@@ -18,10 +18,12 @@ faultline-robotics compare runs/accepted runs/candidate \
 **Keep `--gate all` (the default) for release checks.** It blocks any
 candidate failure. Missing or incompatible evidence blocks either gate.
 
-> **Warning about `--gate regressions`** · It only blocks a change from
-> PASS to FAIL on completion or overall motion. If motion already failed,
-> moving the same object farther or disturbing a different protected object
-> can still give exit 0. See the [worked examples](comparisons.md#how-a-release-is-gated).
+> **Warning about `--gate regressions`** · This option only blocks newly
+> failing checks. A bottle that already crossed its limit can move farther
+> and still give exit 0. Starting in `0.1.0a2`, Task and LIBERO compare
+> displacement and rotation for each body. Version `0.1.0a1` combines all
+> LIBERO motion, so a newly affected object can slip through in that version.
+> See the [worked examples](comparisons.md#how-a-release-is-gated).
 
 Save `runs/review/`
 even if the step exits nonzero. Your CI can read `junit.xml` without

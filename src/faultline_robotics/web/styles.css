@@ -93,6 +93,17 @@ th:first-child { text-align: left }
 th { color: var(--muted); font-weight: 500 }
 td { font-family: var(--mono) }
 .provenance { margin-top: 14px; overflow-wrap: anywhere; color: var(--muted); font: 11px/1.5 var(--mono) }
+.checks { table-layout: fixed }
+.checks th:first-child { width: 42%; overflow-wrap: anywhere }
+.checks td { overflow-wrap: anywhere }
+.checks caption { padding: 13px 0 2px; color: var(--muted); text-align: left; font-size: 12px }
+.checks button { display: block; width: 98%; padding: 6px 10px; text-align: left; background: none; border: 1px solid transparent }
+.checks button:hover { border-color: #51606a }
+.checks button[aria-pressed=true] { background: #26282a; box-shadow: inset 3px 0 var(--orange) }
+.checks button strong, .checks button span, .checks small { display: block; overflow-wrap: anywhere }
+.checks small { font-size: 11px; text-transform: uppercase; letter-spacing: .06em }
+.checks th, .checks td { padding: 5px 2px }
+.rule-reading { background: #1d2429; padding: 11px 13px; border-radius: 6px; font-size: 13px }
 #issues, .problem, #notice { border-radius: 7px; background: #31291d; color: var(--gold); padding: 12px 14px; font-size: 14px; overflow-wrap: anywhere }
 #issues, #notice { margin-top: 18px }
 .problem + * { margin-top: 14px }
@@ -139,3 +150,19 @@ dialog .panel-title { border: 0; padding: 0 }
   footer { flex-wrap: wrap; gap: 4px }
 }
 #totals { margin: 12px 0 0 2px; white-space: pre-wrap; font-variant-numeric: tabular-nums }
+.one-pair { max-width: 960px; margin-inline: auto }
+.one-pair #stats, .one-pair aside { display: none }
+.one-pair .grid { grid-template-columns: minmax(0,1fr) }
+.one-pair #totals { margin-top: -6px; overflow-wrap: anywhere }
+.one-pair .overview { margin-bottom: 16px }
+.one-pair .overview > div:first-child { min-width: 0 }
+#example { display: flex; gap: 20px; align-items: center; justify-content: space-between;
+  margin-top: 24px; padding: 17px 20px; border-radius: 12px; border: 1px solid var(--line); background: var(--panel) }
+#example .sub { margin-top: 4px; max-width: 77ch }
+#example:not([hidden]) + .overview { margin-top: 22px }
+#routes { display: flex; flex: none; gap: 6px }
+#routes button[aria-pressed=true] { background: #38261e; border-color: var(--ember); color: #ffad91 }
+@media (max-width: 840px) {
+  #example { flex-direction: column; align-items: stretch; gap: 13px; margin-top: 16px; padding: 14px }
+  #routes button { flex: 1 }
+}

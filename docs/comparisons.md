@@ -73,15 +73,16 @@ and rescored on its own.
 
 ## How a release is gated
 
-Transitions are evaluated separately for task completion and the movement
-constraint. If a policy fixes placement but introduces a new movement
-violation, the row is `regressed` and lists both changes. Other rows are
+Task completion and motion are evaluated separately. For [Task](tasks.md)
+and LIBERO recordings, each body has two checks, displacement and rotation.
+If a policy fixes one violation but introduces another, the case is
+`regressed` and lists both changes. Other rows are
 `improved`, `still_failing`, `unchanged` or `inconclusive`.
 
 | Option | Behavior |
 | --- | --- |
 | `--gate all` | Default. Block any matched candidate failure. |
-| `--gate regressions` | Only block PASS → FAIL on either check. **A larger movement or a different affected object can pass** if the motion check already failed. |
+| `--gate regressions` | Block any check that changes from PASS to FAIL. **A larger movement can pass if the same check already failed.** |
 | `--min-pairs N` | Require at least N compatible cases. The default is 1. Missing or inconclusive cases always block a pass. |
 | `--workers N` | Use 1 to 16 CPU workers to score up to 10,000 named pairs. The default is 1. |
 | `--json` | Print the entire report instead of a Markdown summary. |
@@ -93,13 +94,23 @@ limit is 10 mm. Each row describes a separate pair of complete recordings.
 | --- | --- | --- | --- |
 | Bottle moves 0 mm → 12 mm | FAIL | FAIL | FAIL |
 | Bottle moves 12 mm → 40 mm | FAIL | FAIL | PASS |
-| Milk moves 12 mm → butter moves 12 mm | FAIL | FAIL | PASS |
+| Milk moves 12 mm → butter moves 12 mm | FAIL | FAIL | FAIL |
 
-The last row uses the fixed LIBERO task, where one motion check covers five
-protected objects. The general recorder tracks one protected object.
-Changing its name between runs makes them incompatible. In both passing
-examples above, the candidate still fails its own motion check. **Use
-`--gate all` for release decisions.**
+The last row assumes both objects were monitored in both runs. The milk
+improved, but the butter newly failed. A new rotation failure on an object
+that already moved too far also blocks the gate. The JSON case lists these
+transitions in `motion_changes`. When a motion check regresses,
+`first_new_motion` identifies the first new violation, even if a known
+failure happened earlier. Each side retains its own `first_observed` and
+`checks` with limits, outcomes, peaks and first crossings.
+The headline counts classify whole
+cases, so one case with a fix and a regression counts once as regressed.
+
+**Version note.** Version `0.1.0a1` combines all LIBERO motion into one
+check and passes the last row under `--gate regressions`. Starting in
+`0.1.0a2`, Faultline compares individual LIBERO rules. Classic `faultline.trace/1`
+recordings still use one combined motion check on a single neighbor.
+**Use `--gate all` for release decisions.**
 
 Exit 0 means the chosen gate passed. Exit 1 means the candidate was
 blocked by that gate. Exit 2 means insufficient evidence or an input error.
@@ -108,17 +119,17 @@ inconclusive comparison from a command error. For an individual incomplete
 episode, `inspect` may still show a confirmed violation. The comparison
 keeps the quality issue and refuses to count it as a complete pair.
 
-For a movement violation the graph shows the protected body's translation
-relative to step zero. When a complete LIBERO recording misses the task
+Select a protected body's displacement or rotation to graph the same rule
+in both runs. Classic placements plot displacement relative to step zero.
+When a complete LIBERO recording misses the task
 without a movement violation, the graph shows positive target lift above
 its initial height. The table also reports elapsed time and gripper-close
 commands. A command does not prove the robot grasped the object.
 
 Each graph uses the original physics clock.
 It preserves extrema in time intervals and the first violation. The scorer
-checks every physics step, including rotation in radians. When the two
-runs report different protected bodies the UI shows their names instead
-of drawing a misleading overlay. Reports for more than 1,000 pairs omit
+checks every physics step, including rotation in radians.
+Reports for more than 1,000 pairs omit
 curves to bound file size. Compare one pair for a detailed plot.
 
 ## Python and fresh runs

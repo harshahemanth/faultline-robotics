@@ -2,12 +2,11 @@
 
 A robot can finish its task and still bump a nearby object.
 Faultline compares robot policies from the same starting state in simulation.
-The general recorder tracks **one target and one protected object**. It checks
-that the target stays released inside the goal during the final hold window
-and reports the first physics step when the protected object moves or
-rotates too far.
+It checks task completion and identifies the first physics step when a
+protected object moved or rotated too far. Use a built-in placement check
+or supply your simulator's success signal and set limits for each object.
 
-## Quickstart
+## Quickstart with the published alpha
 
 Start in an empty directory with Python 3.11 or newer and Bash or zsh.
 The demo works offline after installation, without a clone, simulator or GPU.
@@ -16,7 +15,7 @@ The API may change during the alpha.
 ```sh
 python3 -m venv .venv
 source .venv/bin/activate
-python -m pip install faultline-robotics==0.1.0a1
+python -m pip install faultline-robotics==0.1.0a2
 faultline-robotics demo
 ```
 
@@ -45,7 +44,7 @@ Continue in the same environment. The `sim` extra installs MuJoCo.
 loop to `mujoco_pair.py` in the current directory.
 
 ```sh
-python -m pip install 'faultline-robotics[sim]==0.1.0a1'
+python -m pip install 'faultline-robotics[sim]==0.1.0a2'
 faultline-robotics init
 python mujoco_pair.py runs/route
 ```
@@ -64,6 +63,22 @@ covers the default gate, which blocks any candidate failure. The
 [comparison guide](https://github.com/harshahemanth/faultline-robotics/blob/main/docs/comparisons.md)
 explains the HTML, JSON, Markdown and JUnit XML reports.
 
+## Protect several objects
+
+Try three ways to open a drawer in a local CPU simulation. The drawer
+must stay open at least 150 mm for the final 50 ms. The milk and the
+glass have separate displacement and rotation limits.
+
+```sh
+python -m pip install 'faultline-robotics[sim]==0.1.0a2'
+faultline-robotics demo drawer
+```
+
+Every route opens the drawer. Moving right fixes the milk violation
+but bumps the glass. Open **`faultline-drawer/index.html`** and select
+**Center route** to see the fix. Run `faultline-robotics init --example drawer`
+to copy the scene and [adapt it to your task](https://github.com/harshahemanth/faultline-robotics/blob/main/docs/tasks.md).
+
 ## Other tools
 
 Install the `server` extra, then use `serve` to start the
@@ -71,7 +86,7 @@ Install the `server` extra, then use `serve` to start the
 for the recordings from the quickstart.
 
 ```sh
-python -m pip install 'faultline-robotics[server]==0.1.0a1'
+python -m pip install 'faultline-robotics[server]==0.1.0a2'
 faultline-robotics serve --root faultline-demo
 ```
 

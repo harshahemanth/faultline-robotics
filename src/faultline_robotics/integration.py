@@ -13,7 +13,7 @@ from typing import TYPE_CHECKING
 import numpy as np
 
 from .scoring import Report, score
-from .trace import Recorder, Scenario, save
+from .trace import Recorder, Scenario, Task, TaskRecorder, save
 
 if TYPE_CHECKING:
     import mujoco as mj
@@ -46,7 +46,7 @@ class Context:
                 )
 
     def save(self, trace, path):
-        """Store a v1 episode with a context sidecar. Existing paths are never replaced."""
+        """Store an episode with a context sidecar. Existing paths are never replaced."""
         save(trace, path)
         info = {"schema": CONTEXT_SCHEMA, **asdict(self)}
         (Path(path) / "context.json").write_text(json.dumps(info, indent=2) + "\n")
@@ -107,7 +107,7 @@ class MujocoRecorder:
     """Record a caller-owned MuJoCo loop. This class never steps the simulator.
 
     Construct at the settled start. Capture step 0 before the first action, then
-    capture every physics step. The release callback reads the current state.
+    capture every physics step. Use released for a Scenario or completed for a Task.
     Stop on False and save the partial recording so the lost evidence is visible.
     """
 
@@ -115,9 +115,10 @@ class MujocoRecorder:
         self,
         model: mj.MjModel,
         data: mj.MjData,
-        scenario: Scenario,
+        scenario: Scenario | Task,
         *,
-        released: Callable[[mj.MjData], bool | None],
+        released: Callable[[mj.MjData], bool | None] | None = None,
+        completed: Callable[[mj.MjData], bool | np.bool_ | None] | None = None,
         policy_id: str,
         seed: int,
         settled: bool,
@@ -132,7 +133,17 @@ class MujocoRecorder:
             raise ValueError("Scenario timestep differs from MuJoCo")
         if type(settled) is not bool:
             raise ValueError("Specify whether the start settled")
-        for role, name in (("target", scenario.target), ("neighbor", scenario.neighbor)):
+        if isinstance(scenario, Task):
+            if not callable(completed) or released is not None:
+                raise ValueError("Task requires a completed callback and no released callback")
+            bodies = [("protected", rule.body) for rule in scenario.protected]
+        else:
+            if not callable(released) or completed is not None:
+                raise ValueError(
+                    "Scenario requires a released callback and no completed callback"
+                )
+            bodies = [("target", scenario.target), ("neighbor", scenario.neighbor)]
+        for role, name in bodies:
             if mj.mj_name2id(model, mj.mjtObj.mjOBJ_BODY, name) < 0:
                 raise ValueError(f"Unknown MuJoCo {role} body {name!r}. Use a body name.")
         model_bytes = np.zeros(mj.mj_sizeModel(model), dtype=np.uint8)
@@ -149,9 +160,16 @@ class MujocoRecorder:
         self._model = model
         self._data = data
         self._released = released
+        self._completed = completed
         self._start = float(data.time)
         self._active = settled and _valid(data)
-        self._recorder = Recorder(scenario, settled=self._active, source="mujoco/adapter")
+        self._recorder: Recorder | TaskRecorder
+        if isinstance(scenario, Task):
+            self._recorder = TaskRecorder(
+                scenario, settled=self._active, source="mujoco/adapter"
+            )
+        else:
+            self._recorder = Recorder(scenario, settled=self._active, source="mujoco/adapter")
 
     @property
     def settled(self) -> bool:
@@ -170,7 +188,19 @@ class MujocoRecorder:
         ):
             self._active = False
             return False
-        capture_pose(self._model, self._data, self._recorder, step, released=self._released)
+        if isinstance(self._recorder, TaskRecorder):
+            import mujoco as mj
+
+            assert self._completed is not None
+            mj.mj_kinematics(self._model, self._data)
+            poses = {}
+            for limit in self._recorder.scenario.protected:
+                body = self._data.body(limit.body)
+                poses[limit.body] = (body.xpos, body.xquat)
+            self._recorder.capture(step, completed=self._completed(self._data), poses=poses)
+        else:
+            assert self._released is not None
+            capture_pose(self._model, self._data, self._recorder, step, released=self._released)
         return True
 
     def save(self, output: str | Path) -> Report:
@@ -188,7 +218,8 @@ def evaluate_mujoco(
     *,
     observe,
     apply_action,
-    released,
+    released=None,
+    completed=None,
     output,
     policy_id,
     seed,
@@ -208,6 +239,7 @@ def evaluate_mujoco(
         data,
         scenario,
         released=released,
+        completed=completed,
         policy_id=policy_id,
         seed=seed,
         settled=settled,

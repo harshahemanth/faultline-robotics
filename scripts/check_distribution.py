@@ -106,6 +106,10 @@ def check_install(artifact: Path) -> None:
         assert run(cli, "--version") == f"{DIST} {VERSION}"
         assert run(python, "-I", "-m", PACKAGE, "--version") == f"{DIST} {VERSION}"
         print(run(cli, "demo"))
+        run(cli, "init", "--example", "drawer")
+        assert (work / "mujoco_drawer.py").read_bytes() == (
+            ROOT / "src" / PACKAGE / "mujoco_drawer.py"
+        ).read_bytes()
         report = work / "faultline-demo" / "report"
         result = json.loads((report / "comparison.json").read_text())
         assert result["verdict"] == "PASS" and result["counts"]["improved"] == 1
@@ -117,8 +121,8 @@ def check_install(artifact: Path) -> None:
         print(f"Verified {artifact.name}", flush=True)
 
 
-def quickstart_commands() -> tuple[str, str]:
-    """Run only the documented, reviewed commands. Check both pages for drift."""
+def quickstart_commands() -> tuple[str, str, str]:
+    """Run only the documented, reviewed commands. Check the guides for drift."""
     demo = (
         "python3 -m venv .venv\n"
         "source .venv/bin/activate\n"
@@ -133,19 +137,22 @@ def quickstart_commands() -> tuple[str, str]:
     dashboard = (
         f"python -m pip install '{DIST}[server]=={VERSION}'\n{DIST} serve --root faultline-demo"
     )
+    drawer = f"python -m pip install '{DIST}[sim]=={VERSION}'\n{DIST} demo drawer"
     for filename, blocks in (
-        ("README.md", (demo, route)),
-        ("PYPI.md", (demo, route, dashboard)),
+        ("README.md", (demo, route, drawer)),
+        ("PYPI.md", (demo, route, dashboard, drawer)),
+        ("docs/tasks.md", (drawer,)),
+        ("docs/integrations.md", (route,)),
     ):
         page = (ROOT / filename).read_text(encoding="utf-8")
         for block in blocks:
             assert f"```sh\n{block}\n```" in page, f"Update the quickstart in {filename}"
-    return demo, route
+    return demo, route, drawer
 
 
 def check_quickstart(wheel: Path) -> None:
     """Resolve the exact install by name against this wheel, even before publication."""
-    demo, route = quickstart_commands()
+    demo, route, drawer = quickstart_commands()
     with tempfile.TemporaryDirectory() as temp:
         folder = Path(temp)
         wheels = folder / "wheels"
@@ -173,7 +180,7 @@ def check_quickstart(wheel: Path) -> None:
         work = folder / "empty"
         work.mkdir()
         subprocess.run(
-            ["bash", "-euc", f"{demo}\n{route}\npython -m pip check"],
+            ["bash", "-euc", f"{demo}\n{route}\n{drawer}\npython -m pip check"],
             cwd=work,
             env=env,
             check=True,
@@ -203,6 +210,25 @@ def check_quickstart(wheel: Path) -> None:
             text=True,
         )
         assert reverse.returncode == 1 and "Gate `all`" in reverse.stdout, reverse
+        page = (work / "faultline-drawer/index.html").read_text(encoding="utf-8")
+        assert "connect-src 'none'" in page
+        demo_data = json.loads(page.split('id="data">', 1)[1].split("</script>", 1)[0])
+        assert demo_data["report"]["verdict"] == "FAIL"
+        assert demo_data["example"]["alternative"]["verdict"] == "PASS"
+        assert (
+            demo_data["report"]["gate"] == demo_data["example"]["alternative"]["gate"] == "all"
+        )
+        for folder, verdict in [("regression", "FAIL"), ("report", "PASS")]:
+            path = work / "faultline-drawer" / folder
+            report = json.loads((path / "comparison.json").read_text())
+            assert report["verdict"] == verdict
+            assert (path / "index.html").is_file()
+            if folder == "regression":
+                changes = report["cases"][0]["motion_changes"]
+                assert {(item["body"], item["change"]) for item in changes} == {
+                    ("glass", "regressed"),
+                    ("milk", "improved"),
+                }
         print("Verified the README and PyPI quickstart, including the editable MuJoCo scene.")
 
 

@@ -8,11 +8,12 @@ from dataclasses import asdict, dataclass
 from pathlib import Path
 
 import numpy as np
+import pyarrow as pa
 import pyarrow.parquet as pq
 
 from . import libero
-from .scoring import Outcome, Report, score
-from .trace import NEIGHBOR_XYZ, load
+from .scoring import Outcome, Report, TaskReport, motion_series, score
+from .trace import NEIGHBOR_XYZ, Task, load
 
 DATA_FILES = (
     "manifest.json",
@@ -83,6 +84,8 @@ class Evidence:
     identity: Identity | None
     control_interval: int
     lift_mm: np.ndarray | None = None
+    poses: pa.Table | None = None
+    completion_id: str | None = None
 
     @property
     def complete(self) -> bool:
@@ -108,19 +111,20 @@ class Evidence:
         pick = np.flatnonzero((self.steps >= step - radius) & (self.steps <= step + radius))
         return [_point(self.steps, self.mm, i) for i in pick[: 2 * radius + 1]]
 
+    def _timed_event(self, body, event):
+        if not event:
+            return None
+        return {
+            **asdict(event),
+            "body": body,
+            "seconds": round(event.step * self.dt, 9),
+            "control": (event.step - 1) // self.control_interval,
+        }
+
     def summary(self, *, samples: int = 0) -> dict:
         report = self.report
         event = report.first_observed
-        first = (
-            None
-            if not event
-            else {
-                **asdict(event),
-                "body": self.body,
-                "seconds": round(event.step * self.dt, 9),
-                "control": (event.step - 1) // self.control_interval,
-            }
-        )
+        first = self._timed_event(self.body, event)
         finite = np.flatnonzero(np.isfinite(self.mm))
         peak = int(finite[self.mm[finite].argmax()]) if len(finite) else None
         data = {
@@ -138,6 +142,35 @@ class Evidence:
             "last_mm": _point(self.steps, self.mm, -1)[1] if len(self.mm) else None,
             "control_interval": self.control_interval,
         }
+        if isinstance(report, TaskReport):
+            data["completion_id"] = self.completion_id
+            data["completion_failed_step"] = report.completion_failed_step
+        if isinstance(report, TaskReport | libero.LiberoReport) and report.checks:
+            checks = []
+            for check in report.checks:
+                item = asdict(check)
+                item["first_observed"] = self._timed_event(check.body, check.first_observed)
+                checks.append(item)
+            if samples and self.poses is not None and self.complete:
+                # Bound the plot budget across all checks. Score from full-rate data.
+                budget = max(2, samples // len(checks))
+                by_key = {
+                    (item["body"], item["rule"]): (check, item)
+                    for check, item in zip(report.checks, checks, strict=True)
+                }
+                for body in dict.fromkeys(check.body for check in report.checks):
+                    columns = [
+                        self.poses[f"{body}.{axis}"].to_numpy() for axis in libero.POSE_AXES
+                    ]
+                    distance, angle = motion_series(
+                        np.column_stack(columns[:3]), np.column_stack(columns[3:])
+                    )
+                    for rule, values in (("displacement_m", distance), ("rotation_rad", angle)):
+                        check, item = by_key[(body, rule)]
+                        item["curve"] = _sample_curve(
+                            self.steps, values, budget, check.first_observed
+                        )
+            data["checks"] = checks
         if isinstance(report, libero.LiberoReport) and report.task_motion:
             task = report.task_motion
             data["task"] = {
@@ -234,6 +267,8 @@ def _libero_identity(path, rows):
 def _trace_identity(path, trace):
     scenario = asdict(trace.scenario)
     initial = _initial(trace.samples)
+    if isinstance(trace.scenario, Task) and (path / "start.json").exists():
+        raise ValueError("A task recording needs context.json, not a tabletop start")
     if (path / "start.json").is_file():
         if (path / "context.json").exists():
             raise ValueError("Conflicting execution contexts")
@@ -276,14 +311,14 @@ def _trace_identity(path, trace):
             raise ValueError("Unrecognized recording context")
         ctx = Context(**info)
         return Identity(
-            "recording",
+            "task" if isinstance(trace.scenario, Task) else "recording",
             _digest([ctx.engine, ctx.version, ctx.platform]),
             _digest([scenario, ctx.scene]),
             _digest([initial, ctx.start, ctx.seed]),
             ctx.policy,
             f"{ctx.engine} {ctx.version}",
         )
-    if trace.source.startswith("synthetic/"):
+    if not isinstance(trace.scenario, Task) and trace.source.startswith("synthetic/"):
         return Identity(
             "synthetic", "synthetic", _digest(scenario), initial, trace.source, "Synthetic"
         )
@@ -312,17 +347,31 @@ def inspect_episode(path: str | Path, *, identify: bool = False) -> Evidence:
             _libero_identity(path, poses) if identify else None,
             libero.INTERVAL,
             np.maximum(0, (height - height[0]) * 1000) if len(height) else None,
+            poses=poses,
         )
     trace = load(path)
     scenario = trace.scenario
-    displacement_mm = _motion(trace.samples, NEIGHBOR_XYZ)
+    report = score(trace)
+    if isinstance(scenario, Task):
+        assert isinstance(report, TaskReport)
+        first_body = report.first_body or scenario.protected[0].body
+        rule = next(limit for limit in scenario.protected if limit.body == first_body)
+        body = rule.body
+        displacement_mm = _motion(trace.samples, rule.columns[:3])
+        max_displacement = rule.max_displacement
+    else:
+        body = scenario.neighbor
+        displacement_mm = _motion(trace.samples, NEIGHBOR_XYZ)
+        max_displacement = scenario.max_displacement
     return Evidence(
-        score(trace),
+        report,
         scenario.dt,
-        scenario.neighbor,
+        body,
         trace.samples["step"].to_numpy(),
         displacement_mm,
-        scenario.max_displacement * 1000,
+        max_displacement * 1000,
         _trace_identity(path, trace) if identify else None,
         scenario.control_interval,
+        poses=trace.samples if isinstance(scenario, Task) else None,
+        completion_id=scenario.completion_id if isinstance(scenario, Task) else None,
     )

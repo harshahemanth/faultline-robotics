@@ -3,6 +3,7 @@
   const $ = id => document.getElementById(id);
   const initial = JSON.parse($("data").textContent);
   const order = ["regressed", "inconclusive", "still_failing", "improved", "unchanged"];
+  const selectedRule = new WeakMap();
   let report, selected, rows;
   function el(name, className, text) {
     const node = document.createElement(name);
@@ -27,6 +28,7 @@
   function render(data) {
     report = data;
     $("report").hidden = $("download").hidden = false;
+    $("report").classList.toggle("one-pair", data.total === 1);
     $("empty").hidden = true;
     const {baseline, candidate} = data.labels;
     $("baseline").textContent = baseline;
@@ -39,6 +41,10 @@
     $("totals").textContent = data.paired ? "Task completed  " + counts.baseline_completion_passed + " → " +
       counts.candidate_completion_passed + "   ·   Within limits  " + counts.baseline_constraint_passed +
       " → " + counts.candidate_constraint_passed + "   ·   Out of " + data.paired + " matched" : "";
+    if (data.total === 1 && data.paired) {
+      const task = data.cases[0].candidate.completion_id;
+      $("totals").textContent = task ? "Completion check · " + task : "One matched start";
+    }
     for (const [name, value, tone] of [
       ["Matched cases", data.paired, ""], ["Regressed", counts.regressed, "bad"],
       ["Improved", counts.improved, "good"], ["Still failing", counts.still_failing, "bad"],
@@ -51,8 +57,8 @@
       $("stats").append(stat);
     }
     const messages = [...data.issues];
-    if (data.gate === "regressions" && counts.candidate_failed) {
-      messages.push("Candidate failures remain. This gate can pass a larger movement or a different affected object if motion already failed.");
+    if (data.gate === "regressions" && counts.candidate_failed && !counts.regressed) {
+      messages.push("Candidate failures remain. An already failing check can get worse without blocking this gate.");
     }
     $("issues").textContent = messages.join(". ");
     $("issues").hidden = !messages.length;
@@ -118,6 +124,22 @@
     } else {
       messages.push("Neither run completed the task.");
     }
+    if (b.completion_failed_step != null) {
+      messages.push("The candidate's completion signal was false at step " + b.completion_failed_step + " in the final hold window.");
+    }
+    if (row.motion_changes?.length) {
+      for (const [change, verb] of [["regressed","New violation"],["improved","Fixed"]]) {
+        const changes = row.motion_changes.filter(item => item.change === change);
+        const grouped = new Map();
+        for (const item of changes) {
+          if (!grouped.has(item.body)) grouped.set(item.body,[]);
+          grouped.get(item.body).push(item.rule === "rotation_rad" ? "rotation" : "displacement");
+        }
+        const affected = Array.from(grouped, ([body, rules]) => body + " (" + rules.join(" and ") + ")");
+        if (affected.length) messages.push(verb + " · " + affected.join(", ") + ".");
+      }
+      return messages.join(" ");
+    }
     const event = b.first_observed || a.first_observed;
     if (event) {
       const who = b.first_observed ? "candidate" : "baseline";
@@ -137,7 +159,8 @@
     box.replaceChildren();
     const row = selected;
     $("change").hidden = !row;
-    $("case").textContent = row?.case || "No matching cases";
+    $("case").textContent = row?.case === "episode" && report.total === 1 ?
+      "Task and motion checks" : row?.case || "No matching cases";
     if (!row) {
       box.append(el("p", "sub", "Clear the search or choose another filter."));
       return;
@@ -154,10 +177,17 @@
     } else {
       box.append(el("p", "description", describe(row)));
     }
-    const metrics = el("div", "metrics");
     const first = b.first_observed || a.first_observed;
-    const firstLabel = !b.first_observed && first ? "Baseline violation" : "First violation";
     const taskView = a.task && b.task && !first && (a.completion === "FAIL" || b.completion === "FAIL");
+    const info = el("div","provenance",identity.engine + "   /   " + (1000 * b.dt).toLocaleString("en-US",{maximumSignificantDigits:5}) +
+      " ms per step   /   " + b.samples.toLocaleString("en-US") + " candidate samples");
+    if (!row.problem && !taskView && a.checks && b.checks) {
+      showChecks(box, row);
+      box.append(info);
+      return;
+    }
+    const metrics = el("div", "metrics");
+    const firstLabel = !b.first_observed && first ? "Baseline violation" : "First violation";
     const closeCount = t => t.close_commands + " / " + t.controls;
     const readings = taskView ?
       [["Baseline lift",mm(a.task.peak_rise_mm)],["Candidate lift",mm(b.task.peak_rise_mm)],
@@ -202,18 +232,98 @@
         table.append(line);
       }
     }
-    const info = el("div","provenance",identity.engine + "   /   " + (1000 * b.dt).toLocaleString("en-US",{maximumSignificantDigits:5}) +
-      " ms per step   /   " + b.samples.toLocaleString("en-US") + " candidate samples");
     box.append(table,info);
   }
 
-  function plot(box,a,b,taskView) {
+  const radians = value => value == null ? "—" :
+    (value > 0 && value < .001 ? "<0.001" : value.toFixed(3)) + " rad";
+
+  function showChecks(box, row) {
+    const {baseline:a, candidate:b} = row;
+    const key = check => JSON.stringify([check.body, check.rule]);
+    const previous = new Map(a.checks.map(check => [key(check), check]));
+    const changes = new Map((row.motion_changes || []).map(item => [key(item), item.change]));
+    const event = row.first_new_motion || b.first_observed || a.first_observed;
+    const rank = check => changes.get(key(check)) === "regressed" ? 0 :
+      check.outcome === "FAIL" ? 1 : changes.get(key(check)) === "improved" ? 2 : 3;
+    const checks = b.checks.slice().sort((x,y) => rank(x) - rank(y) ||
+      Number(key(y) === key(event || {})) - Number(key(x) === key(event || {})));
+    const heading = el("div","reading");
+    const title = el("strong");
+    const legend = el("div","legend");
+    legend.append(el("span","","Baseline"),el("span","","Candidate"));
+    heading.append(title,legend);
+    const graph = el("div");
+    const reading = el("p","rule-reading");
+    reading.setAttribute("aria-live","polite");
+    const table = el("table","checks");
+    const header = el("tr");
+    for (const text of ["Check","Baseline","Candidate"]) header.append(el("th","",text));
+    const completion = el("tr");
+    completion.append(el("th","","Task completion"));
+    for (const run of [a,b]) completion.append(el("td",tag(run.completion),run.completion));
+    table.append(header,completion);
+    box.append(heading,graph,reading,table);
+    const buttons = new Map();
+    function select(check) {
+      selectedRule.set(row,key(check));
+      for (const [id,button] of buttons) button.setAttribute("aria-pressed",String(id === key(check)));
+      const before = previous.get(key(check));
+      const rotation = check.rule === "rotation_rad";
+      const scale = rotation ? 1 : 1000;
+      const format = rotation ? radians : mm;
+      title.textContent = check.body + " · " + (rotation ? "Rotation" : "Displacement");
+      const first = check.first_observed || before.first_observed;
+      const who = check.first_observed ? "Candidate" : "Baseline";
+      reading.textContent = "Limit " + format(scale * check.limit) + (first ?
+        " · " + who + " crossed at step " + first.step + " (" +
+        time(first.step * (check.first_observed ? b : a).dt) + ")" : " · Both within limit");
+      if (check.curve && before.curve) {
+        const series = (run,item) => ({
+          dt:run.dt, samples:run.samples, limit:scale * item.limit, peak:scale * item.peak,
+          movement:item.curve.map(([step,value]) => [step,scale * value]),
+          first_observed:item.first_observed && {step:item.first_observed.step,
+            seconds:item.first_observed.step * run.dt}
+        });
+        plot(graph,series(a,before),series(b,check),false,rotation);
+      } else {
+        graph.replaceChildren(el("p","sub","Compare this individual pair for a step plot."));
+      }
+    }
+    for (const check of checks) {
+      const before = previous.get(key(check));
+      const line = el("tr");
+      const name = el("th");
+      const button = el("button");
+      const rotation = check.rule === "rotation_rad";
+      const label = rotation ? "rotation" : "displacement";
+      button.append(el("strong","",check.body),el("span","sub",label));
+      button.setAttribute("aria-label","Plot " + check.body + " " + label);
+      button.onclick = () => select(check);
+      buttons.set(key(check),button);
+      name.append(button);
+      line.append(name);
+      for (const item of [before,check]) {
+        const cell = el("td",tag(item.outcome));
+        cell.append(el("span","",rotation ? radians(item.peak) : mm(item.peak * 1000)),
+          el("small","",item.outcome === "PASS" ? "Pass" : "Fail"));
+        line.append(cell);
+      }
+      table.append(line);
+    }
+    table.createCaption().textContent = "Peak readings · Select a check to plot it";
+    select(checks.find(check => key(check) === selectedRule.get(row)) || checks[0]);
+  }
+
+  function plot(box,a,b,taskView,rotation=false) {
     const width = Math.max(235, box.clientWidth);
     const height = width < 480 ? 174 : 196;
     const end = Math.max((a.samples - 1) * a.dt, (b.samples - 1) * b.dt, b.dt);
-    const limit = b.limit_mm;
+    const limit = b.limit ?? b.limit_mm;
+    const format = rotation ? radians : mm;
+    const unit = rotation ? "rad" : "mm";
     const max = (taskView ? Math.max(a.task.peak_rise_mm,b.task.peak_rise_mm,1) :
-      Math.max(limit, a.peak_mm, b.peak_mm, .001)) * 1.16;
+      Math.max(limit, a.peak ?? a.peak_mm, b.peak ?? b.peak_mm, .001)) * 1.16;
     const curve = run => taskView ? run.lift : run.movement;
     const x = t => 49 + (width - 70) * t / end;
     const y = m => height - 29 - (height - 46) * m / max;
@@ -229,7 +339,8 @@
     svg.setAttribute("class","chart");
     svg.setAttribute("role","img");
     svg.setAttribute("aria-label",taskView ? "Lift above the starting height in millimeters over time in seconds." :
-      "Displacement in millimeters over time in seconds. The limit is " + mm(limit) + ".");
+      (rotation ? "Rotation in radians" : "Displacement in millimeters") +
+      " over time in seconds. The limit is " + format(limit) + ".");
     const text = (tx, ty, s, anchor, color) => add("text", {x:tx, y:ty, fill:color || "currentColor", "text-anchor":anchor || "middle"},s);
     const line = (x1,y1,x2,y2,stroke,dash="none") => add("line",{x1,y1,x2,y2,stroke,"stroke-dasharray":dash});
     for (let i=0; i<=4; i++) {
@@ -244,7 +355,7 @@
     }
     if (!taskView) {
       line(x(0),y(limit),x(end),y(limit),"#dbad63","5 4");
-      text(x(0)+5,y(limit)-7,+limit.toPrecision(4)+" mm limit","start","#efc47a");
+      text(x(0)+5,y(limit)-7,+limit.toPrecision(4)+" " + unit + " limit","start","#efc47a");
     }
     for (const [run,color] of [[a, "#90baff"], [b, "#ff8155"]]) {
       const points = curve(run).map(([s,m]) => x(s * run.dt)+","+y(m)).join(" ");
@@ -260,7 +371,7 @@
     }
     const pointer = line(0,y(0),0,y(max),"#d7dfeb");
     pointer.setAttribute("visibility","hidden");
-    const caption = "Hover for sampled readings · mm";
+    const caption = "Hover for sampled readings · " + unit;
     const cursor = el("div","cursor",caption);
     svg.onpointermove = e => {
       const rect = svg.getBoundingClientRect();
@@ -272,7 +383,7 @@
       function nearest(run) {
         if (target > (run.samples-1)*run.dt) return "ended";
         const [s,m] = curve(run).reduce((p,v) => Math.abs(v[0]*run.dt-target)<Math.abs(p[0]*run.dt-target) ? v:p);
-        return time(s*run.dt) + " · " + mm(m);
+        return time(s*run.dt) + " · " + format(m);
       }
       cursor.textContent = "Baseline " + nearest(a) + "  /  Candidate " + nearest(b);
     };
@@ -297,6 +408,24 @@
   };
   if (initial.report) {
     render(initial.report);
+    if (initial.example) {
+      const intro = $("example");
+      intro.hidden = false;
+      intro.querySelector("h2").textContent = initial.example.title;
+      intro.querySelector("p").textContent = initial.example.description;
+      $("mode").textContent = "Drawer demo · MuJoCo";
+      $("status").setAttribute("aria-live","polite");
+      for (const result of [initial.report, initial.example.alternative]) {
+        const route = result.labels.candidate;
+        const button = el("button","",route[0].toUpperCase() + route.slice(1) + " route");
+        button.setAttribute("aria-pressed",String(result === initial.report));
+        button.onclick = () => {
+          for (const item of $("routes").children) item.setAttribute("aria-pressed",String(item === button));
+          render(result);
+        };
+        $("routes").append(button);
+      }
+    }
     if (initial.clip) {
       $("video").hidden = false;
       $("watch").hidden = false;

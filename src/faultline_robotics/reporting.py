@@ -13,18 +13,26 @@ def _clean(value):
     return re.sub(r"[\x00-\x1f\x7f-\x9f\ud800-\udfff\ufffe\uffff]", " ", str(value))
 
 
-def _detail(row):
+def _evidence(row):
     if row.get("problem"):
         return row["problem"]
     after = row["candidate"]
     if after["completion"] == "FAIL" and not after["first_observed"]:
+        if after.get("completion_failed_step") is not None:
+            return (
+                f"Task incomplete at step {after['completion_failed_step']} in the hold window"
+            )
         if task := after.get("task"):
             return (
                 f"Timed out after {task['elapsed_s']:.2f} s, peak lift {task['peak_rise_mm']:.3f} mm, "
                 f"{task['close_commands']}/{task['controls']} close commands"
             )
         return "Task did not finish successfully"
-    if event := after["first_observed"] or row["baseline"]["first_observed"]:
+    if (
+        event := row.get("first_new_motion")
+        or after["first_observed"]
+        or row["baseline"]["first_observed"]
+    ):
         side = "Candidate" if after["first_observed"] else "Baseline"
         if event["rule"] == "displacement_m":
             metric = f"{1000 * event['value']:.3f} mm > {1000 * event['limit']:.3f} mm"
@@ -36,14 +44,26 @@ def _detail(row):
     return "Both checks passed"
 
 
+def _detail(row):
+    details = [_evidence(row)]
+    for change, label in (("regressed", "New failure"), ("improved", "Cleared")):
+        changed = [
+            f"{item['body']} {item['rule'].split('_')[0]}"
+            for item in row.get("motion_changes", [])
+            if item["change"] == change
+        ]
+        if changed:
+            details.append(f"{label} on " + ", ".join(changed))
+    return " · ".join(details)
+
+
 def markdown(report):
     c = report["counts"]
     warnings = []
-    if report["gate"] == "regressions" and c["candidate_failed"]:
+    if report["gate"] == "regressions" and c["candidate_failed"] and not c["regressed"]:
         warnings.append(
-            "**Candidate failures remain.** This gate only blocks a change from PASS to "
-            "FAIL on completion or overall motion. A larger movement or a different "
-            "affected object can pass. Use `--gate all` to block every candidate failure."
+            "**Candidate failures remain.** An already failing check can get worse. "
+            "Use `--gate all` to block every candidate failure."
         )
     lines = [
         f"## Faultline · {report['verdict']}",
@@ -51,7 +71,7 @@ def markdown(report):
         f"{c['improved']} improved · {c['still_failing']} still failing · "
         f"{c['inconclusive']} inconclusive",
         f"Gate `{report['gate']}` · "
-        f"{c['candidate_failed']} candidate failures across matched cases",
+        f"{c['candidate_failed']} candidate failure{'s' if c['candidate_failed'] != 1 else ''} across matched cases",
         "",
         "| Matched cases | Baseline | Candidate |",
         "| --- | ---: | ---: |",
@@ -67,7 +87,7 @@ def markdown(report):
 
     # Keep the PR summary bounded and avoid mentions, links and HTML from user data.
     def escape(value):
-        return html.escape(re.sub(r"[^\w .,:/+()<>-]", " ", _clean(value)[:180]))
+        return html.escape(re.sub(r"[^\w .,:/+()<>·-]", " ", _clean(value)[:280]))
 
     rank = ["regressed", "inconclusive", "still_failing", "improved", "unchanged"]
     for row in sorted(report["cases"], key=lambda r: rank.index(r["change"]))[:20]:
@@ -106,8 +126,8 @@ def add_gate(parser):
         choices=("all", "regressions"),
         default="all",
         help="all (default) blocks every candidate failure. regressions blocks only "
-        "PASS to FAIL on completion or overall motion. A larger movement or a different "
-        "affected object can pass if motion already failed.",
+        "PASS to FAIL on completion or a motion check. Task and LIBERO check each "
+        "body and rule. A larger movement can pass if the same check already failed.",
     )
 
 

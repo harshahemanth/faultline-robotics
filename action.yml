@@ -12,9 +12,9 @@ inputs:
     required: true
   gate:
     description: >-
-      Use all to block every candidate failure. With regressions, only PASS to FAIL
-      on completion or overall motion counts. A larger movement or a different
-      affected object can pass if motion already failed.
+      Use all to block every candidate failure. Regressions blocks newly failing
+      checks, including each protected body's motion rules for Task and LIBERO.
+      A check that already failed can get worse without blocking this gate.
     default: all
   min-pairs:
     description: Minimum number of matched cases

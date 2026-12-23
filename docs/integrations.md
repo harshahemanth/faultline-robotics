@@ -5,6 +5,10 @@ Faultline checks the consequences of a policy's actions using simulator
 state. You supply the task definition, observations and action semantics.
 The policy itself can use vision, language or other signals.
 
+For a drawer, a custom success signal or more than one protected object,
+use the [multi-object recording guide](tasks.md). The route example
+below uses the original placement and release check.
+
 ## Use a different MuJoCo scene
 
 If you ran [Test your own policy](../README.md#test-your-own-policy), open
@@ -12,7 +16,7 @@ If you ran [Test your own policy](../README.md#test-your-own-policy), open
 use an empty directory in your activated Python 3.11+ environment.
 
 ```sh
-python -m pip install 'faultline-robotics[sim]==0.1.0a1'
+python -m pip install 'faultline-robotics[sim]==0.1.0a2'
 faultline-robotics init
 python mujoco_pair.py runs/route
 ```
@@ -109,7 +113,7 @@ you need in `observe` without advancing time.
 ## Run a batch of fresh tabletop trials
 
 ```sh
-python -m pip install 'faultline-robotics[sim]==0.1.0a1'
+python -m pip install 'faultline-robotics[sim]==0.1.0a2'
 faultline-robotics sweep bump clean runs/batch --trials 10 --seed 0
 ```
 

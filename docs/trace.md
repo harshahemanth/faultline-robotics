@@ -1,4 +1,34 @@
-# Trace contract v1
+# Trace contracts
+
+Use [Task recordings](tasks.md) for a named success signal and separate
+motion limits on multiple bodies. Use `Scenario` for the classic goal and
+release check. Both formats use the same load, save, inspect and compare
+commands. Comparing a v1 episode against v2 is inconclusive.
+
+## Task format v2
+
+The manifest schema is `faultline.trace/2`. Its `scenario` contains
+`steps`, `dt`, `control_interval`, `hold_steps`, a versioned
+`completion_id` supplied by the producer, and `protected`. Each entry has
+a unique `body`, `max_displacement` in metres and `max_rotation` in radians.
+Limits are positive. Rotation limits cannot exceed π.
+
+In `states.parquet`, `step` is int64 and `completed` is a nullable boolean.
+For each protected body, store seven float64 columns with that body's name
+as prefix, for example `glass.x`, `glass.y`, `glass.z`, `glass.qw`, `glass.qx`,
+`glass.qy`, `glass.qz`. Use world coordinates and unit quaternions. Columns
+are matched by name. Keep every declared column, using nulls for missing
+measurements. The v2 reader accepts required fields for complete data.
+It rejects duplicate, omitted, unexpected or mistyped columns.
+
+The clock starts with a settled reference at zero. The completion signal
+must be true for all of the planned final `hold_steps`. A false sample
+there proves failure. A missing signal anywhere prevents a pass. Each
+motion check uses every physics step. A gap blocks a pass, and existing
+observed violations survive interruption. The first event follows physics
+step order, then sorted body names, then displacement before rotation.
+
+## Placement format v1
 
 Each episode lives in a new directory. The Python reference implementation is in
 [`trace.py`](../src/faultline_robotics/trace.py) and [`scoring.py`](../src/faultline_robotics/scoring.py).

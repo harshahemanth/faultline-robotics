@@ -27,6 +27,36 @@ def is_episode(path: Path) -> bool:
     return (path / "manifest.json").is_file() or (path / "libero.json").is_file()
 
 
+def _motion_changes(before: dict, after: dict) -> tuple[list[dict[str, str]], dict | None]:
+    """A newly disturbed body or a newly broken rule is a regression in its own right."""
+
+    def index(side: dict) -> dict:
+        return {(check["body"], check["rule"]): check for check in side["checks"]}
+
+    old = index(before)
+    new = index(after)
+    if old.keys() != new.keys() or any(old[k]["limit"] != new[k]["limit"] for k in old):
+        raise ValueError("Protected bodies or motion limits differ")
+    changes = []
+    new_events = []
+    for key, check in old.items():
+        previous, current = check["outcome"], new[key]["outcome"]
+        if Outcome.INSUFFICIENT_DATA in (previous, current):
+            raise ValueError("Incomplete motion evidence")
+        if previous != current:
+            if current == Outcome.FAIL:
+                new_events.append(new[key]["first_observed"])
+            changes.append(
+                {
+                    "body": check["body"],
+                    "rule": check["rule"],
+                    "change": "regressed" if current == Outcome.FAIL else "improved",
+                }
+            )
+    # A pre-existing violation may precede the one that actually broke this gate.
+    return changes, min(new_events, key=lambda event: event["step"], default=None)
+
+
 def cases(path: str | Path) -> dict[str, Path]:
     """Accept one episode or one level of named cases. Never silently take an intersection."""
     path = Path(path)
@@ -85,6 +115,15 @@ def _pair(key: str, baseline: Path | None, candidate: Path | None, points: int) 
         if not before.complete or not after.complete:
             raise ValueError("Incomplete recording. See evidence issues")
         for axis in AXES:
+            if axis == "constraint" and "checks" in row["baseline"]:
+                differences, first_new = _motion_changes(row["baseline"], row["candidate"])
+                row["motion_changes"] = differences
+                if first_new is not None:
+                    row["first_new_motion"] = first_new
+                    regressions.append(axis)
+                if any(item["change"] == "improved" for item in differences):
+                    improvements.append(axis)
+                continue
             previous = getattr(before.report, axis)
             current = getattr(after.report, axis)
             if previous != current:
@@ -134,9 +173,10 @@ def compare(
     """Rescore saved runs without executing a controller or trusting stored verdicts.
 
     The default gate blocks every candidate failure. With gate="regressions",
-    only transitions from PASS to FAIL on completion or overall motion count as
-    regressions. If motion already failed, a larger movement or a different
-    affected object can pass the gate. Incomplete evidence blocks both gates.
+    block newly failing completion or motion checks. Task and LIBERO recordings
+    compare each body's translation and rotation independently. Legacy v1 uses
+    one motion check. An already failing check can worsen without blocking this
+    gate. Incomplete evidence blocks both gates.
     """
     if gate not in ("all", "regressions"):
         raise ValueError("gate must be all or regressions")
@@ -177,6 +217,8 @@ def compare(
         start_key = (identity["scene"], identity["reset"] or identity["start"])
         cohort = cohort or group
         if cohort != group or start_key in seen:
+            row.pop("motion_changes", None)
+            row.pop("first_new_motion", None)
             row.update(
                 change="inconclusive",
                 regressions=[],

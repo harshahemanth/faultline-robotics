@@ -30,7 +30,7 @@ def episode(controls=2, success=True):
     }
 
 
-def test_regressions_gate_compares_overall_motion_even_when_the_object_changes(tmp_path):
+def test_regressions_gate_blocks_new_object_failure_and_reports_both_changes(tmp_path):
     # A matched one-control fixture isolates the change of affected object.
     baseline, candidate = tmp_path / "before", tmp_path / "after"
     for path, body in ((baseline, "milk_1"), (candidate, "butter_1")):
@@ -62,8 +62,12 @@ def test_regressions_gate_compares_overall_motion_even_when_the_object_changes(t
     row = result["cases"][0]
     assert row["baseline"]["first_observed"]["body"] == "milk_1"
     assert row["candidate"]["first_observed"]["body"] == "butter_1"
-    assert row["change"] == "still_failing" and row["candidate"]["verdict"] == "FAIL"
-    assert result["verdict"] == "PASS"
+    assert row["change"] == "regressed" and row["candidate"]["verdict"] == "FAIL"
+    assert row["motion_changes"] == [
+        {"body": "butter_1", "rule": "displacement_m", "change": "regressed"},
+        {"body": "milk_1", "rule": "displacement_m", "change": "improved"},
+    ]
+    assert result["verdict"] == "FAIL"
 
 
 def test_transient_and_native_success(tmp_path, capsys):

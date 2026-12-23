@@ -1,5 +1,23 @@
 # Changelog
 
+## 0.1.0a2 · Multi-object tasks
+
+- Add `Task`, `MotionLimit` and `TaskRecorder` for a simulator's completion
+  signal and separate displacement and rotation limits on named objects.
+  The new `faultline.trace/2` format lives alongside the v1 placement format.
+- Run `faultline-robotics demo drawer` with the `sim` extra, then copy the
+  example with `faultline-robotics init --example drawer`.
+- **CI behavior change for LIBERO.** The regressions gate now blocks a
+  newly failing object or motion rule even when another rule already
+  failed. Task recordings use the same semantics. Legacy placement checks
+  still use the single combined motion result. The default gate is unchanged.
+- View each protected object's two curves and first violations in the
+  portable HTML report. The drawer example includes both comparisons in
+  one offline file. Select a route or a check to change the plot.
+- See the first newly failing motion check in Markdown, JUnit and CI
+  even when an existing violation occurs earlier. JSON preserves both
+  `first_observed` for each recording and `first_new_motion` for a regression.
+
 ## 0.1.0a1 · First alpha
 
 - Compare saved runs or suites with a strict or regression-only gate,

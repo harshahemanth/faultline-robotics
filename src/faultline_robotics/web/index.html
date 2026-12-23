@@ -29,6 +29,10 @@
     <button id="start" class="primary">Choose recordings</button>
   </section>
   <section id="report" hidden>
+    <section id="example" hidden>
+      <div><h2></h2><p class="sub"></p></div>
+      <div id="routes" role="group" aria-label="Candidate route"></div>
+    </section>
     <div class="overview">
       <div>
         <div class="eyebrow">Baseline <span>→</span> Candidate</div>
@@ -79,7 +83,7 @@
     <label>Block a release on
       <select id="rule" aria-describedby="gateWarning"><option value="all">Any candidate failure</option><option value="regressions">Newly failing checks only</option></select>
     </label>
-    <p id="gateWarning" class="problem" hidden>If motion already failed, a larger movement or a different affected object can pass. Only a change from PASS to FAIL on completion or overall motion counts.</p>
+    <p id="gateWarning" class="problem" hidden>An existing failure can get worse. Task and LIBERO compare each object's displacement and rotation separately. Classic placement recordings use one motion check.</p>
     <label><span id="limitName">Minimum matched cases</span> <input type="number" id="min" min="1" max="10000" value="1" required></label>
     <label id="seedLabel" hidden>Random seed <input type="number" id="seed" min="0" max="4294967295" value="0"></label>
     <p class="sub">Missing or incompatible data always blocks a release.</p>

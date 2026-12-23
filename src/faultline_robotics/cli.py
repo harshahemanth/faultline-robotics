@@ -15,8 +15,8 @@ import pyarrow as pa
 from . import libero, reporting, sweep
 from .controllers import CONTROLLERS
 from .demo import CASES, example, paired_demo
-from .scoring import Outcome, Report, score
-from .trace import load, save
+from .scoring import Outcome, Report, TaskReport, score
+from .trace import Task, load, save
 
 
 def _millimeters(meters: float) -> str:
@@ -40,15 +40,15 @@ def main(argv=None) -> int:
     init = commands.add_parser(
         "init",
         help="copy an editable MuJoCo comparison into the current directory",
-        description="Write mujoco_pair.py without overwriting an existing file. "
-        "Run the example with the sim extra installed.",
+        description="Copy an editable MuJoCo example without overwriting an existing file. "
+        "Choose route for placement or drawer for a custom completion signal and two objects.",
     )
+    init.add_argument("--example", choices=("route", "drawer"), default="route")
     init.add_argument(
         "path",
         type=Path,
         nargs="?",
-        default=Path("mujoco_pair.py"),
-        help="new Python file (default: mujoco_pair.py)",
+        help="new Python file (defaults to mujoco_pair.py or mujoco_drawer.py)",
     )
     reporting.add_compare(commands)
     sweep.add_sweep(commands)
@@ -80,12 +80,13 @@ def main(argv=None) -> int:
     )
     demo = commands.add_parser(
         "demo",
-        help="try a synthetic comparison or write one recording without MuJoCo",
+        help="try an offline comparison, or run a drawer simulation with the sim extra",
         description="Run with no arguments to create faultline-demo/ with two recordings "
         "and an offline report. Use 'demo pair OUTPUT' to choose a different directory "
-        "or 'demo transient OUTPUT' to save a single recording.",
+        "or 'demo transient OUTPUT' to save a single recording. "
+        "Use 'demo drawer' to compare three MuJoCo pulls with two protected objects.",
     )
-    demo.add_argument("case", choices=("pair", *CASES), nargs="?", default="pair")
+    demo.add_argument("case", choices=("pair", "drawer", *CASES), nargs="?", default="pair")
     demo.add_argument("path", type=Path, metavar="OUTPUT", nargs="?", help=output)
     sim = commands.add_parser(
         "simulate",
@@ -138,7 +139,9 @@ def main(argv=None) -> int:
     args = parser.parse_args(argv)
     try:
         if args.command == "init":
-            template = (files("faultline_robotics") / "mujoco_pair.py").read_bytes()
+            filename = "mujoco_drawer.py" if args.example == "drawer" else "mujoco_pair.py"
+            args.path = args.path or Path(filename)
+            template = (files("faultline_robotics") / filename).read_bytes()
             try:
                 with args.path.open("xb") as output_file:
                     output_file.write(template)
@@ -154,7 +157,7 @@ def main(argv=None) -> int:
                 print(
                     f"Install MuJoCo with python -m pip install 'faultline-robotics[sim]{constraint}'"
                 )
-            print(f"Run python {shlex.quote(str(args.path))} runs/route")
+            print(f"Run python {shlex.quote(str(args.path))} runs/{args.example}")
             return 0
         if args.command == "compare":
             return reporting.run_compare(args)
@@ -173,6 +176,20 @@ def main(argv=None) -> int:
         if args.command == "demo":
             if args.case == "pair":
                 return paired_demo(args.path or Path("faultline-demo"))
+            if args.case == "drawer":
+                from . import mujoco_drawer
+
+                destination = args.path or Path("faultline-drawer")
+                if destination.exists():
+                    raise ValueError(
+                        f"{destination} already exists. Try 'faultline-robotics demo drawer NEW_PATH'."
+                    )
+                print(
+                    "MuJoCo drawer demo. The side routes should fail, the center route should pass."
+                )
+                status = mujoco_drawer.run_demo(destination)
+                print("Run faultline-robotics init --example drawer to edit this scene.")
+                return status
             if args.path is None:
                 demo.error("An OUTPUT directory is required for a single recording")
             save(example(args.case), args.path)
@@ -209,13 +226,19 @@ def main(argv=None) -> int:
             report = score(trace)
             source = trace.source
             dt = trace.scenario.dt
-            neighbor = trace.scenario.neighbor
+            if isinstance(trace.scenario, Task):
+                assert isinstance(report, TaskReport)
+                neighbor = report.first_body
+            else:
+                neighbor = trace.scenario.neighbor
             counts = f"{len(trace.samples)}/{trace.scenario.steps} physics samples"
     except ImportError as error:
-        extra = {"serve": "server", "sweep": "sim"}.get(args.command, args.command)
+        extra = {"serve": "server", "sweep": "sim", "demo": "sim"}.get(
+            args.command, args.command
+        )
         print(
-            f"Optional dependency unavailable ({error}). Install the {extra} extra"
-            " and the sim extra for MuJoCo.",
+            f"Optional dependency unavailable ({error}). Install the {extra} extra with "
+            f"python -m pip install 'faultline-robotics[{extra}]'.",
             file=sys.stderr,
         )
         return 2
@@ -245,6 +268,13 @@ def main(argv=None) -> int:
         if event := report.first_observed:
             print(f"First observed violation at step {event.step} ({event.step * dt:.4f} s)")
             print(f"{neighbor} {event.rule} = {event.value:.6g} > {event.limit:.6g}")
+        if isinstance(report, TaskReport):
+            if report.completion_failed_step is not None:
+                print(f"Completion signal false at hold step {report.completion_failed_step}")
+            for check in report.checks:
+                first = check.first_observed
+                detail = f" at step {first.step}" if first else ""
+                print(f"  {check.body} {check.rule}  {check.outcome}{detail}")
         if isinstance(report, libero.LiberoReport):
             if report.first_control is not None:
                 print(f"Control interval {report.first_control} (zero-based)")

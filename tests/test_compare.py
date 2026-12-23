@@ -190,7 +190,7 @@ def test_gate_help_warns_about_motion_that_already_failed(command, capsys):
     assert exit_code.value.code == 0
     help_text = " ".join(capsys.readouterr().out.split())
     assert "all (default)" in help_text
-    assert "larger movement or a different affected object" in help_text
+    assert "larger movement can pass if the same check already failed" in help_text
 
 
 def test_a_larger_motion_is_blocked_by_default_but_can_pass_regressions(tmp_path, capsys):

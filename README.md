@@ -23,10 +23,10 @@
 </p>
 
 Faultline compares robot policies from the same starting state in simulation.
-The general recorder tracks **one target and one protected object**. It checks
-that the target stays released inside the goal during the final hold window
-and reports the first physics step when the protected object moves or
-rotates too far.
+It checks whether the task succeeded and pinpoints the first physics step
+when a protected object moved or rotated too far. Use the built-in
+placement check or [supply your simulator's success signal](#protect-several-objects)
+and set separate movement limits for each object.
 
 **In the first test, both policies put the can in the basket on all 20 attempts.**
 We tested these robot controllers from [the same starting states](docs/libero.md#matched-comparison)
@@ -40,7 +40,7 @@ upside down before sending them to the model, the can stayed on the table.
 
 ## Quickstart
 
-**Alpha 0.1.0a1** · Python 3.11+ · Bash or zsh · Windows untested
+**Alpha 0.1.0a2** · Python 3.11+ · Bash or zsh · Windows untested
 
 Start in an empty directory. The demo runs offline after installation,
 without a clone, simulator or GPU. The API may change during the alpha.
@@ -48,7 +48,7 @@ without a clone, simulator or GPU. The API may change during the alpha.
 ```sh
 python3 -m venv .venv
 source .venv/bin/activate
-python -m pip install faultline-robotics==0.1.0a1
+python -m pip install faultline-robotics==0.1.0a2
 faultline-robotics demo
 ```
 
@@ -73,7 +73,7 @@ Use the same environment to run a headless MuJoCo scene on CPU.
 with the scene, two controllers, the physics loop and the comparison.
 
 ```sh
-python -m pip install 'faultline-robotics[sim]==0.1.0a1'
+python -m pip install 'faultline-robotics[sim]==0.1.0a2'
 faultline-robotics init
 python mujoco_pair.py runs/route
 ```
@@ -90,6 +90,24 @@ Run again with a new output path.
 
 Using another simulator? [Record your own samples](docs/integrations.md#keep-an-existing-simulator-loop).
 For [CI](docs/ci.md), the default `--gate all` blocks every candidate failure.
+
+## Protect several objects
+
+All three routes open a drawer. The left route bumps the milk. Moving
+right protects the milk but bumps the glass. Only the center route
+keeps both objects within their limits. Run the [drawer example](src/faultline_robotics/mujoco_drawer.py)
+on CPU in your Python environment.
+
+```sh
+python -m pip install 'faultline-robotics[sim]==0.1.0a2'
+faultline-robotics demo drawer
+```
+
+Open **`faultline-drawer/index.html`**. Switch between the right route
+that fails and the center route that passes. Select a check to plot both
+runs. The whole comparison travels in that one offline file.
+Run `faultline-robotics init --example drawer` to copy the scene and
+[adapt the checks to your own task](docs/tasks.md).
 
 ## Inspect the LIBERO recordings
 

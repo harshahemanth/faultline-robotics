@@ -32,11 +32,11 @@ import sys
 with open(sys.argv[1], encoding="utf-8") as stream:
     report = json.load(stream)
 counts = {**report["counts"], "paired": report["paired"], "total": report["total"]}
-for row in report["cases"]:
+for row in sorted(report["cases"], key=lambda r: r["change"] != "regressed"):
     if row.get("problem"):
         continue
     side = "candidate" if row["candidate"]["first_observed"] else "baseline"
-    if event := row[side]["first_observed"]:
+    if event := row.get("first_new_motion") or row[side]["first_observed"]:
         counts.update(side=side, step=event["step"], seconds=event["seconds"])
         break
 print("verdict=" + report["verdict"])

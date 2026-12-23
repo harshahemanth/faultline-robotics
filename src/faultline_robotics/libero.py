@@ -8,7 +8,8 @@ import numpy as np
 import pyarrow as pa
 import pyarrow.parquet as pq
 
-from .scoring import Outcome, Report, neighbor_motion
+from .scoring import MotionCheck, Outcome, Report, earliest_violation, motion_checks
+from .trace import MotionLimit
 
 SCHEMA = "faultline.libero/1"
 TASK = "pick_up_the_alphabet_soup_and_place_it_in_the_basket"
@@ -75,6 +76,7 @@ class LiberoReport(Report):
     max_displacement: Displacement | None = None
     first_control: int | None = None
     task_motion: TaskMotion | None = None
+    checks: tuple[MotionCheck, ...] = ()
 
 
 def _peak(steps, poses):
@@ -205,15 +207,19 @@ def rescore(path: Path) -> LiberoReport:
             close_commands=len(closing),
             first_close_control=int(closing[0]) if len(closing) else None,
         )
-    violations = []
+    checks = []
+    complete = not issues
     for i, body in enumerate(BODIES[1:], 1):
-        first, problems = neighbor_motion(
-            steps, poses[:, i, :3], poses[:, i, 3:], DISPLACEMENT, ROTATION
+        results, problems = motion_checks(
+            steps,
+            poses[:, i, :3],
+            poses[:, i, 3:],
+            MotionLimit(body, DISPLACEMENT, ROTATION),
+            complete=complete,
         )
         issues.extend(f"{body}: {problem}" for problem in problems)
-        if first:
-            violations.append((body, first))
-    first_body, event = min(violations, key=lambda item: item[1].step, default=(None, None))
+        checks.extend(results)
+    first_body, event = earliest_violation(checks)
     constraint = Outcome.FAIL if event else unknown if issues else Outcome.PASS
     return LiberoReport(
         completion,
@@ -226,4 +232,5 @@ def rescore(path: Path) -> LiberoReport:
         max_displacement=_peak(steps, poses),
         first_control=(event.step - 1) // INTERVAL if event else None,
         task_motion=motion,
+        checks=tuple(checks),
     )

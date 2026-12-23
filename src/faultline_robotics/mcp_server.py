@@ -29,7 +29,7 @@ def create_server(root, *, allow_sim=False):
 
     @server.tool(annotations=read)
     def inspect_failure(recording: str) -> dict[str, object]:
-        """Recompute task and neighbor outcomes, first violation and peak displacement."""
+        """Recompute task and protected-object outcomes, first violation and peak displacement."""
         return inspect_episode(workspace.resolve(recording, recording=True)).summary()
 
     @server.tool(annotations=read)
@@ -46,8 +46,7 @@ def create_server(root, *, allow_sim=False):
     ) -> dict[str, object]:
         """Score matched cases, 20 per page. The default blocks all candidate failures.
 
-        The regressions gate only checks PASS to FAIL on completion or overall motion.
-        If motion already failed, a larger movement or a different affected object can pass.
+        The regressions gate blocks newly failing checks. An existing failure may worsen.
         """
         if offset < 0:
             raise ValueError("Negative offset")
@@ -62,6 +61,8 @@ def create_server(root, *, allow_sim=False):
             for side in ("baseline", "candidate"):
                 row.get(side, {}).pop("movement", None)
                 row.get(side, {}).pop("lift", None)
+                for check in row.get(side, {}).get("checks", []):
+                    check.pop("curve", None)
         return {**report, "cases": rows, "offset": offset}
 
     if not allow_sim:
