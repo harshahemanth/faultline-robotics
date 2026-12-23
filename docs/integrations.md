@@ -93,20 +93,23 @@ For another copy use `faultline-robotics init my_scene.py`.
 
 The example drives a sphere past a loose parcel in zero gravity. It uses
 idealized velocity control and MuJoCo contacts. There is no gripper, so
-the carrier is free throughout. On the tested build, you should see
+the carrier is free throughout. The source version shows both directions
+of the comparison.
 
 ```text
+detour  |  Completion PASS  |  Motion PASS
 straight  |  Completion PASS  |  Motion FAIL
   parcel crossed the displacement limit at step 301
-detour  |  Completion PASS  |  Motion PASS
-Gate PASS  |  1 improved
+Shortcut  |  Gate FAIL  |  1 regressed
+Open runs/route/regression/index.html
+Detour    |  Gate PASS  |  1 improved
 Open runs/route/report/index.html
 ```
 
 Open the report to see the first violation at 0.602 s. The controller acts
 every 10 physics steps. The recorder keeps all 1,001 samples per run,
-including step zero. To try a failing CI check, reverse the comparison.
-This command should exit 1.
+including step zero. Run the shortcut check directly with either the
+published alpha or the source version. This command should exit 1.
 
 ```sh
 faultline-robotics compare runs/route/detour runs/route/straight

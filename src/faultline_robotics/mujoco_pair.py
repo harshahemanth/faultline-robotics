@@ -80,11 +80,18 @@ def run(output: Path):
         control_interval=10,
         steps=1001,  # Step zero plus 1,000 physics steps.
     )
-    record(model, scenario, "straight", 0.0, output / "straight")
     record(model, scenario, "detour", -0.06, output / "detour")
+    record(model, scenario, "straight", 0.0, output / "straight")
+    # Test the shortcut against the accepted route, then check the reverse change.
+    regression = compare(output / "detour", output / "straight")
+    save_report(regression, output / "regression")
+    print(
+        f"Shortcut  |  Gate {regression['verdict']}  |  {regression['counts']['regressed']} regressed"
+    )
+    print(f"Open {output / 'regression' / 'index.html'}")
     report = compare(output / "straight", output / "detour")
     save_report(report, output / "report")
-    print(f"Gate {report['verdict']}  |  {report['counts']['improved']} improved")
+    print(f"Detour    |  Gate {report['verdict']}  |  {report['counts']['improved']} improved")
     print(f"Open {output / 'report' / 'index.html'}")
     return report
 

@@ -257,6 +257,10 @@ def test_installed_demo_shows_a_transient_and_the_fix(tmp_path, monkeypatch, cap
     assert main(["demo"]) == 0
     output = capsys.readouterr().out
     assert "Synthetic tabletop comparison" in output
+    assert output.index("Gate FAIL  |  compare exits 1") < output.index(
+        "Gate PASS  |  compare exits 0"
+    )
+    assert "The first failure is expected" in output
     assert "step 42" in output and "25 mm" in output and "10 mm" in output
     folder = tmp_path / "faultline-demo"
     report = json.loads((folder / "report" / "comparison.json").read_text())
@@ -267,6 +271,51 @@ def test_installed_demo_shows_a_transient_and_the_fix(tmp_path, monkeypatch, cap
     assert (folder / "report" / "index.html").is_file()
     assert score(load(folder / "before")).verdict == FAIL
     assert score(load(folder / "after")).verdict == PASS
+
+
+def test_pair_opens_on_the_failure_and_switches_to_the_saved_fix(tmp_path):
+    folder = tmp_path / "pair"
+    assert main(["demo", "pair", str(folder)]) == 0
+    page = (folder / "index.html").read_text(encoding="utf-8")
+    assert "connect-src 'none'" in page
+    data = json.loads(page.split('id="data">', 1)[1].split("</script>", 1)[0])
+    assert data["example"]["choices"] == ["Regression", "Fix"]
+    assert data["example"]["alternative"] == json.loads(
+        (folder / "report/comparison.json").read_text()
+    )
+    regression = json.loads((folder / "regression/comparison.json").read_text())
+    assert data["report"] == regression
+    assert regression["verdict"] == FAIL and regression["counts"]["regressed"] == 1
+    row = regression["cases"][0]
+    assert row["baseline"]["verdict"] == PASS and row["candidate"]["completion"] == PASS
+    assert row["candidate"]["constraint"] == FAIL
+    event = row["candidate"]["first_observed"]
+    assert event["step"] == 42 and event["value"] == pytest.approx(0.025)
+    assert event["limit"] == 0.01 and row["candidate"]["last_mm"] == 0
+
+
+def test_demo_does_not_report_success_if_the_regression_disappears(
+    tmp_path, monkeypatch, capsys
+):
+    monkeypatch.setattr("faultline_robotics.demo.example", lambda _: example("clean"))
+    assert main(["demo", "pair", str(tmp_path / "pair")]) == 2
+    assert "Demo check failed" in capsys.readouterr().out
+
+
+@pytest.mark.parametrize(
+    ("base", "candidate", "expected", "change"),
+    [("after", "before", 1, "regressed"), ("before", "after", 0, "improved")],
+)
+def test_demo_comparison_uses_real_gate_codes(tmp_path, base, candidate, expected, change):
+    folder, output = tmp_path / "pair", tmp_path / "review"
+    assert main(["demo", "pair", str(folder)]) == 0
+    assert (
+        main(["compare", str(folder / base), str(folder / candidate), "--out", str(output)])
+        == expected
+    )
+    result = json.loads((output / "comparison.json").read_text())
+    assert result["gate"] == "all" and result["counts"][change] == 1
+    assert ("<failure" in (output / "junit.xml").read_text()) == bool(expected)
 
 
 def test_demo_respects_existing_directories(tmp_path, capsys):

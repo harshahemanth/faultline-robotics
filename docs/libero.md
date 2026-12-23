@@ -72,8 +72,8 @@ to rank policies generally.**
 This report uses B as the baseline and A as the candidate to show the two
 regressions across all 20 starts on MuJoCo 3.3.7. The selected case is
 reset 20, where the bottle crossed the limit and then settled back.
-The [README comparison](../README.md#compare-the-two-policies) tests the opposite
-change on those two starts, so both cases appear as improvements.
+The [README comparison](../README.md#compare-the-two-policies) runs the
+same check on the two selected starts available in this repository.
 
 ![Faultline report for 20 matched starts. In the selected case the bottle moves 13.5 mm and returns to 3.4 mm from its starting position.](measurements/comparison-report.png)
 

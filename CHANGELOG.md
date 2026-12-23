@@ -5,6 +5,11 @@
 - Record each physics step in a native robosuite 1.4.0 control loop using
   `RobosuiteRecorder`. The Panda example compares two routes to the same
   point and detects when the lower one moves a protected cube.
+- Open `faultline-demo/index.html` to switch between a blocked change
+  and the fix. The previous `report/` folder still contains the fix.
+  The editable MuJoCo example also checks the shortcut first.
+- See completion and motion counts alongside the measured violation and
+  limit in the optional pull request comment.
 
 ## 0.1.0a2 · Multi-object tasks
 

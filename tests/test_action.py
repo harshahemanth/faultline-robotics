@@ -10,6 +10,9 @@ from pathlib import Path
 
 import pytest
 
+from faultline_robotics import compare
+from faultline_robotics.reporting import markdown
+
 ROOT = Path(__file__).resolve().parents[1]
 
 
@@ -73,13 +76,17 @@ def test_bash_score_step(tmp_path, before, after, minimum, expected, code):
     outputs = dict(line.split("=", 1) for line in out.read_text().splitlines())
     assert outputs["verdict"] == expected
     assert outputs["status"] == code
-    assert json.loads(outputs["counts"])["step"] == 3132
+    counts = json.loads(outputs["counts"])
+    assert counts["step"] == 3132 and counts["rule"] == "displacement_m"
+    assert counts["value"] == pytest.approx(0.01012954571)
+    assert counts["limit"] == 0.01
+    if expected == "FAIL" and shutil.which("node"):
+        assert_preview(counts)
     assert expected in summary.read_text()
     assert (Path(outputs["report"]) / "index.html").stat().st_size > 600000
 
 
-@pytest.mark.parametrize("exists", [False, True])
-def test_mocked_bot_comment(exists):
+def mock_comment(counts, *, exists):
     if not shutil.which("node"):
         pytest.skip("Optional Node runtime required for GitHub script")
     script = workflow()["jobs"]["comment"]["steps"][0]["with"]["script"]
@@ -102,18 +109,6 @@ def test_mocked_bot_comment(exists):
         + "\n})().catch(e=>{console.error(e);process.exit(1)})"
     )
     url = "https://github.com/owner/repo/actions/runs/123/artifacts/456"
-    counts = {
-        "regressed": 1,
-        "improved": 0,
-        "still_failing": 0,
-        "candidate_failed": 1,
-        "total": 2,
-        "paired": 2,
-        "inconclusive": 0,
-        "side": "candidate",
-        "seconds": 6.264,
-        "step": 3132,
-    }
     env = {
         "PATH": os.environ["PATH"],
         "GITHUB_SERVER_URL": "https://github.com",
@@ -128,6 +123,61 @@ def test_mocked_bot_comment(exists):
     params = json.loads(result.stdout)
     assert ("comment_id" in params) == exists
     assert params.get("comment_id", 5) == 5
-    assert "step 3132" in params["body"]
     assert (url in params["body"]) == exists
     assert "invalid.example" not in params["body"]
+    return params["body"]
+
+
+def assert_preview(counts):
+    comment = mock_comment(counts, exists=True)
+    preview = (ROOT / "README.md").read_text().split("### Pull request preview", 1)[1]
+    preview = preview.split("## Guides", 1)[0]
+    quoted = [s.removeprefix("> ") for s in preview.splitlines() if s.startswith("> ")]
+    # The public example links to permanent evidence instead of a temporary artifact.
+    assert comment.split("\n\n")[1:-1] == quoted[:-1]
+    assert quoted[-1].endswith("(docs/ci.md#sample-report)")
+
+
+def test_documented_regression_uses_the_recorded_evidence():
+    data = ROOT / "examples/libero/3.3.7"
+    report = compare(data / "B", data / "A", min_pairs=2)
+    event = report["cases"][0]["first_new_motion"]
+    counts = dict(report["counts"], paired=report["paired"], total=report["total"])
+    assert_preview(dict(counts, side="candidate", **event))
+    expected = markdown(report).splitlines()
+    documented = (ROOT / "docs/ci.md").read_text().split("#### Faultline · FAIL", 1)[1]
+    assert [line for line in documented.splitlines() if line] == [s for s in expected[1:] if s]
+
+
+@pytest.mark.parametrize(
+    ("rule", "value", "expected"),
+    [
+        ("rotation_rad", 0.25, "Rotation 0.2500 rad (limit 0.2000 rad)"),
+        ("@untrusted", 1.0, None),
+        ("displacement_m", "@untrusted", None),
+    ],
+)
+def test_mocked_bot_comment(rule, value, expected):
+    counts = {
+        "regressed": 1,
+        "improved": 0,
+        "still_failing": 0,
+        "candidate_failed": 1,
+        "total": 2,
+        "paired": 2,
+        "inconclusive": 0,
+        "side": "candidate",
+        "seconds": 6.264,
+        "step": 3132,
+        "rule": rule,
+        "value": value,
+        "limit": 0.2,
+    }
+    body = mock_comment(counts, exists=False)
+    assert "step 3132" in body
+    assert "1 candidate failure in" in body
+    assert "@untrusted" not in body
+    if expected:
+        assert expected in body
+    else:
+        assert "limit" not in body

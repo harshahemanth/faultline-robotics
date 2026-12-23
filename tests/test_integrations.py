@@ -134,12 +134,18 @@ def test_invalid_context(field, bad):
         replace(ctx, **{field: bad})
 
 
-def test_mujoco_example(tmp_path, monkeypatch):
+def test_mujoco_example(tmp_path, monkeypatch, capsys):
     pytest.importorskip("mujoco")
     monkeypatch.syspath_prepend(str(Path(__file__).resolve().parents[1] / "examples"))
     from mujoco_pair import run
 
     run(tmp_path)
+    output = capsys.readouterr().out
+    assert output.index("Gate FAIL") < output.index("Gate PASS")
+    shortcut = compare(tmp_path / "detour", tmp_path / "straight")
+    assert json.loads((tmp_path / "regression/comparison.json").read_text()) == shortcut
+    assert shortcut["verdict"] == "FAIL" and shortcut["counts"]["regressed"] == 1
+    assert shortcut["cases"][0]["candidate"]["first_observed"]["step"] == 301
     result = compare(tmp_path / "straight", tmp_path / "detour")
     assert json.loads((tmp_path / "report" / "comparison.json").read_text()) == result
     assert result["verdict"] == "PASS" and result["counts"]["improved"] == 1

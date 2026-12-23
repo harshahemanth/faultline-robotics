@@ -127,12 +127,31 @@ jobs:
               counts.paired + ' of ' + counts.total + ' matched · ' + counts.regressed +
               ' regressed · ' + counts.improved + ' improved · ' + counts.still_failing +
               ' still failing · ' + counts.inconclusive + ' inconclusive',
-              counts.candidate_failed + ' candidate failures in the matched cases.'
+              counts.candidate_failed + (counts.candidate_failed === 1 ? ' candidate failure' :
+                ' candidate failures') + ' in the matched cases.'
             ]
+            const checks = ['baseline_completion_passed','candidate_completion_passed',
+              'baseline_constraint_passed','candidate_constraint_passed']
+            if (counts.paired && checks.every(k => Number.isSafeInteger(counts[k]) &&
+                counts[k] >= 0 && counts[k] <= counts.paired)) {
+              lines.push('Task completed ' + counts.baseline_completion_passed + ' → ' +
+                counts.candidate_completion_passed + ' · Within limits ' +
+                counts.baseline_constraint_passed + ' → ' + counts.candidate_constraint_passed)
+            }
             if (['baseline', 'candidate'].includes(counts.side) &&
-                Number.isSafeInteger(counts.step) && Number.isFinite(counts.seconds)) {
-              lines.push('Example ' + counts.side + ' violation at step ' + counts.step +
-                ' (' + counts.seconds.toFixed(4) + ' s).')
+                Number.isSafeInteger(counts.step) && counts.step >= 0 &&
+                Number.isFinite(counts.seconds) && counts.seconds >= 0) {
+              let evidence = 'Example ' + counts.side + ' violation at step ' + counts.step +
+                ' (' + counts.seconds.toFixed(4) + ' s).'
+              // Only format known metrics and numbers from the scoring job.
+              if (['displacement_m','rotation_rad'].includes(counts.rule) &&
+                  [counts.value,counts.limit].every(x => Number.isFinite(x) && x >= 0)) {
+                const distance = counts.rule === 'displacement_m'
+                const format = x => distance ? (1000*x).toFixed(3) + ' mm' : x.toFixed(4) + ' rad'
+                evidence += (distance ? ' Displacement ' : ' Rotation ') + format(counts.value) +
+                  ' (limit ' + format(counts.limit) + ').'
+              }
+              lines.push(evidence)
             }
             const prefix = process.env.GITHUB_SERVER_URL + '/' + owner + '/' + repo + '/actions/runs/'
             if (ARTIFACT.startsWith(prefix) && /^\d+\/artifacts\/\d+$/.test(ARTIFACT.slice(prefix.length))) {

@@ -17,6 +17,11 @@ PROJECT = tomllib.loads((ROOT / "pyproject.toml").read_text())["project"]
 VERSION = PROJECT["version"]
 PACKAGE = "faultline_robotics"
 DIST = "faultline-robotics"
+COMPARISONS = (
+    ("faultline-demo/after", "faultline-demo/before", "runs/regression", 1, 42),
+    ("faultline-demo/before", "faultline-demo/after", "runs/fixed", 0, 42),
+    ("runs/route/detour", "runs/route/straight", "runs/shortcut", 1, 301),
+)
 
 
 def check_archives(wheel: Path, source: Path) -> None:
@@ -105,7 +110,9 @@ def check_install(artifact: Path) -> None:
         run(python, "-I", "-m", "pip", "check")
         assert run(cli, "--version") == f"{DIST} {VERSION}"
         assert run(python, "-I", "-m", PACKAGE, "--version") == f"{DIST} {VERSION}"
-        print(run(cli, "demo"))
+        output = run(cli, "demo")
+        assert output.index("Gate FAIL") < output.index("Gate PASS")
+        print(output)
         run(cli, "init", "--example", "drawer")
         assert (work / "mujoco_drawer.py").read_bytes() == (
             ROOT / "src" / PACKAGE / "mujoco_drawer.py"
@@ -116,8 +123,14 @@ def check_install(artifact: Path) -> None:
         before = result["cases"][0]["baseline"]
         assert before["first_observed"]["step"] == 42 and before["last_mm"] == 0
         assert "faultline.comparison/1" in (report / "index.html").read_text(encoding="utf-8")
-        example = (ROOT / "PYPI.md").read_text().split("```python\n", 1)[1].split("```", 1)[0]
-        assert run(python, "-I", "-c", example) == "PASS 1"
+        page = (work / "faultline-demo/index.html").read_text(encoding="utf-8")
+        data = json.loads(page.split('id="data">', 1)[1].split("</script>", 1)[0])
+        assert data["report"]["verdict"] == "FAIL"
+        assert data["example"]["alternative"] == result
+        for name in ("README.md", "PYPI.md"):
+            page = (ROOT / name).read_text(encoding="utf-8")
+            example = page.split("```python\n", 1)[1].split("```", 1)[0]
+            assert run(python, "-I", "-c", example) == "FAIL 1 regressed\nPASS 1 improved"
         print(f"Verified {artifact.name}", flush=True)
 
 
@@ -138,9 +151,13 @@ def quickstart_commands() -> tuple[str, str, str]:
         f"python -m pip install '{DIST}[server]=={VERSION}'\n{DIST} serve --root faultline-demo"
     )
     drawer = f"python -m pip install '{DIST}[sim]=={VERSION}'\n{DIST} demo drawer"
+    checks = tuple(
+        f"{DIST} compare {baseline} {candidate} --out {output}"
+        for baseline, candidate, output, _, _ in COMPARISONS
+    )
     for filename, blocks in (
-        ("README.md", (demo, route, drawer)),
-        ("PYPI.md", (demo, route, dashboard, drawer)),
+        ("README.md", (demo, route, drawer, *checks)),
+        ("PYPI.md", (demo, route, dashboard, drawer, *checks)),
         ("docs/tasks.md", (drawer,)),
         ("docs/integrations.md", (route,)),
     ):
@@ -148,6 +165,26 @@ def quickstart_commands() -> tuple[str, str, str]:
         for block in blocks:
             assert f"```sh\n{block}\n```" in page, f"Update the quickstart in {filename}"
     return demo, route, drawer
+
+
+def check_comparisons(work: Path, cli: Path, env: dict[str, str]) -> None:
+    """Run the published examples one at a time so expected failures are checked."""
+    for baseline, candidate, output, status, step in COMPARISONS:
+        run = subprocess.run(
+            [cli, "compare", baseline, candidate, "--out", output],
+            cwd=work,
+            env=env,
+            capture_output=True,
+            text=True,
+        )
+        assert run.returncode == status and "Gate `all`" in run.stdout, run
+        result = json.loads((work / output / "comparison.json").read_text())
+        assert result["verdict"] == ("FAIL" if status else "PASS")
+        case = result["cases"][0]
+        assert case["change"] == ("regressed" if status else "improved")
+        assert case["baseline"]["completion"] == case["candidate"]["completion"] == "PASS"
+        assert case["candidate" if status else "baseline"]["first_observed"]["step"] == step
+        assert (work / output / "index.html").is_file()
 
 
 def check_quickstart(wheel: Path) -> None:
@@ -202,14 +239,11 @@ def check_quickstart(wheel: Path) -> None:
             assert "faultline.comparison/1" in (report / "index.html").read_text(
                 encoding="utf-8"
             )
-        reverse = subprocess.run(
-            [work / ".venv/bin" / DIST, "compare", "runs/route/detour", "runs/route/straight"],
-            cwd=work,
-            env=env,
-            capture_output=True,
-            text=True,
-        )
-        assert reverse.returncode == 1 and "Gate `all`" in reverse.stdout, reverse
+            blocked = work / path / "regression/comparison.json"
+            regression = json.loads(blocked.read_text())
+            assert regression["verdict"] == "FAIL" and regression["counts"]["regressed"] == 1
+            assert regression["cases"][0]["candidate"]["first_observed"]["step"] == step
+        check_comparisons(work, work / ".venv/bin" / DIST, env)
         page = (work / "faultline-drawer/index.html").read_text(encoding="utf-8")
         assert "connect-src 'none'" in page
         demo_data = json.loads(page.split('id="data">', 1)[1].split("</script>", 1)[0])

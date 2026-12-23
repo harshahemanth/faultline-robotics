@@ -80,9 +80,10 @@ def main(argv=None) -> int:
     )
     demo = commands.add_parser(
         "demo",
-        help="try an offline comparison, or run a drawer simulation with the sim extra",
-        description="Run with no arguments to create faultline-demo/ with two recordings "
-        "and an offline report. Use 'demo pair OUTPUT' to choose a different directory "
+        help="see a regression and its fix, or simulate a drawer with the sim extra",
+        description="Run with no arguments to write a synthetic regression and its fix "
+        "to faultline-demo/index.html. The demo exits 0 when the example works. "
+        "Use compare to gate real changes. Use 'demo pair OUTPUT' to choose a new directory "
         "or 'demo transient OUTPUT' to save a single recording. "
         "Use 'demo drawer' to compare three MuJoCo pulls with two protected objects.",
     )

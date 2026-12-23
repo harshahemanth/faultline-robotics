@@ -22,17 +22,16 @@
   </a>
 </p>
 
-Faultline compares robot policies from the same starting state in simulation.
-It checks whether the task succeeded and pinpoints the first physics step
-when a protected object moved or rotated too far. Use the built-in
-placement check or [supply your simulator's success signal](#protect-several-objects)
-and set separate movement limits for each object.
+**The task passed. The bottle fell.** Both robot policies put the can in
+the basket from [all 20 starting states](docs/libero.md#matched-comparison)
+in [LIBERO](https://github.com/Lifelong-Robot-Learning/LIBERO), a robot
+simulation benchmark. Policy A moved a nearby bottle more than 10 mm twice,
+tipping it over on one of those runs. Policy B stayed within the limit.
 
-**In the first test, both policies put the can in the basket on all 20 attempts.**
-We tested these robot controllers from [the same starting states](docs/libero.md#matched-comparison)
-in [LIBERO](https://github.com/Lifelong-Robot-Learning/LIBERO), a benchmark
-for simulated robot manipulation. Policy A moved a nearby bottle more
-than 10 mm on two trials. Policy B never crossed that limit.
+Faultline compares policies from the same starting state and flags side
+effects that task success misses. Set [movement limits for each object](#protect-several-objects)
+and see the first physics step where a limit was exceeded.
+[Preview the result on a pull request](#pull-request-preview).
 
 In a [separate camera test](docs/camera-rotation.md), SmolVLA placed
 the can in 6.55 seconds. When we turned the scene and wrist images
@@ -52,18 +51,42 @@ python -m pip install faultline-robotics==0.1.0a2
 faultline-robotics demo
 ```
 
-Open **`faultline-demo/report/index.html`**. Both synthetic runs reach the
-goal. In the first run, the protected object moves **25 mm at step 42**,
-then returns to its starting point. The 10 mm limit catches a failure
-that the final frame would hide. The second run stays within the limit.
+### Catch a regression
 
-You can check the same recordings in Python.
+The demo creates two synthetic recordings named for a fix. Use the clean
+run (`after`) as the baseline and reintroduce the bump (`before`).
+
+```sh
+faultline-robotics compare faultline-demo/after faultline-demo/before --out runs/regression
+```
+
+**FAIL and exit 1 are expected.** Both runs finish the task. In the
+candidate, a nearby object moves **25 mm at step 42**, past its 10 mm
+limit. It returns to its starting point by the final frame. Open
+**`runs/regression/index.html`** to see the spike.
+
+### Verify the fix
+
+Switch back to the clean run. This comparison returns **PASS and exit 0**.
+
+```sh
+faultline-robotics compare faultline-demo/before faultline-demo/after --out runs/fixed
+```
+
+In a build from this source, `demo` also puts both comparisons in
+**`faultline-demo/index.html`**. Switch between **Regression** and **Fix**.
+The demo itself exits 0 when the walkthrough succeeds.
+
+Run the same checks in Python.
 
 ```python
 from faultline_robotics import compare
 
-report = compare("faultline-demo/before", "faultline-demo/after")
-print(report["verdict"], report["counts"]["improved"])  # PASS 1
+clean, bump = "faultline-demo/after", "faultline-demo/before"
+change = compare(clean, bump)
+fix = compare(bump, clean)
+print(change["verdict"], change["counts"]["regressed"], "regressed")  # FAIL 1 regressed
+print(fix["verdict"], fix["counts"]["improved"], "improved")  # PASS 1 improved
 ```
 
 ## Test your own policy
@@ -82,9 +105,16 @@ faultline-robotics init
 python mujoco_pair.py runs/route
 ```
 
-Open **`runs/route/report/index.html`**. Both routes reach the goal. The
+Test a shortcut against the accepted detour. Expect **FAIL and exit 1**.
+
+```sh
+faultline-robotics compare runs/route/detour runs/route/straight --out runs/shortcut
+```
+
+Open **`runs/shortcut/index.html`**. Both routes reach the goal. The
 straight route moves the parcel more than 10 mm at step 301 on the tested
-build. The detour leaves it alone. Expect **one improvement**.
+build. The detour leaves it alone. `runs/route/report/index.html` shows
+the reverse change passing.
 
 To [use your own scene](docs/integrations.md#use-a-different-mujoco-scene),
 load your XML, set the two body names and goal in `Scenario`, then replace
@@ -151,21 +181,38 @@ First observed violation at step 3132 (6.2640 s)
 ### Compare the two policies
 
 The repository includes the two starts where the policies differed.
-Compare baseline A with candidate B.
+Compare baseline B with candidate A.
 
 ```sh
-faultline-robotics compare "$data/A" "$data/B" \
+faultline-robotics compare "$data/B" "$data/A" \
   --min-pairs 2 --out runs/report
 ```
 
-Expect **two improvements** and a passing verdict. Open
+Expect **two regressions** and exit 1. Open
 `runs/report/index.html` and select `reset-20`. With policy A, the bottle
 moved 13.5 mm, then settled back to 3.4 mm from its starting position.
 A check of the final frame alone would miss that failure.
 
+### Pull request preview
+
+The [optional GitHub Action comment](docs/ci.md#optional-pull-request-comment)
+would look like this for those two starts.
+
+> ### Faultline · FAIL
+>
+> 2 of 2 matched · 2 regressed · 0 improved · 0 still failing · 0 inconclusive
+>
+> 2 candidate failures in the matched cases.
+>
+> Task completed 2 → 2 · Within limits 2 → 0
+>
+> Example candidate violation at step 3132 (6.2640 s). Displacement 10.130 mm (limit 10.000 mm).
+>
+> [View the sample report](docs/ci.md#sample-report)
+
 ## Guides
 
-- **Simulation** · [MuJoCo](docs/integrations.md#use-a-different-mujoco-scene) · [LeRobot](docs/integrations.md#lerobot-policies) · [Isaac Lab (experimental)](docs/integrations.md#isaac-lab-pose-adapter--experimental)
+- **Simulation** · [robosuite](docs/integrations.md#robosuite) · [MuJoCo](docs/integrations.md#use-a-different-mujoco-scene) · [LeRobot](docs/integrations.md#lerobot-policies) · [Isaac Lab (experimental)](docs/integrations.md#isaac-lab-pose-adapter--experimental)
 - **Testing** · [Compare runs in Python](docs/comparisons.md#python-and-fresh-runs) · [Verify a fix with pytest](docs/regression.md)
 - **Tools** · [Local dashboard](docs/dashboard.md) · [MCP server](docs/mcp.md)
 - **Experiments** · [ACT on LIBERO](docs/libero.md) · [SmolVLA camera rotation](docs/camera-rotation.md)

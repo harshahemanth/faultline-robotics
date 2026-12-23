@@ -85,8 +85,35 @@ requests and skips Dependabot. It needs permission to write pull request
 comments. No checkout, external scripts from the pull request, or artifact
 downloads run in this job.
 
-The comment summarizes matched counts, verdict and an example violation
-when available. It links to the artifact and updates the prior bot comment.
+The [preview](../README.md#compare-the-two-policies) shows a regression
+from B to A. The sample workflow above uses the reverse comparison.
+The comment shows how many runs finished the task and stayed within
+limits. It includes an example violation when available, links to the
+artifact and updates the prior bot comment. A failed job blocks merging
+only when your repository requires the check.
 Fork pull requests still get a job summary and artifact when checks run.
 Keep the scoring job read-only. See GitHub's [action security guide](https://docs.github.com/en/actions/security-for-github-actions/security-guides/security-hardening-for-github-actions)
 and [artifact documentation](https://github.com/actions/upload-artifact).
+
+### Sample report
+
+This is the Markdown summary for the [two selected LIBERO starts](libero.md#reading-the-report)
+with B as the baseline and A as the candidate. The preview links here
+instead of a temporary GitHub artifact. To explore the plots, run the
+[comparison](../README.md#compare-the-two-policies) and open `runs/report/index.html`.
+
+#### Faultline · FAIL
+
+2 of 2 matched · 2 regressed · 0 improved · 0 still failing · 0 inconclusive
+
+Gate `all` · 2 candidate failures across matched cases
+
+| Matched cases | Baseline | Candidate |
+| --- | ---: | ---: |
+| Completed task | 2 | 2 |
+| Within limits | 2 | 0 |
+
+| Case | Change | Evidence |
+| --- | --- | --- |
+| reset-03 | regressed | Candidate salad_dressing_1 at 6.2640 s (step 3132), 10.130 mm &gt; 10.000 mm · New failure on salad_dressing_1 displacement, salad_dressing_1 rotation |
+| reset-20 | regressed | Candidate salad_dressing_1 at 6.4720 s (step 3236), 10.076 mm &gt; 10.000 mm · New failure on salad_dressing_1 displacement, salad_dressing_1 rotation |

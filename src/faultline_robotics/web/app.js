@@ -413,11 +413,11 @@
       intro.hidden = false;
       intro.querySelector("h2").textContent = initial.example.title;
       intro.querySelector("p").textContent = initial.example.description;
-      $("mode").textContent = "Drawer demo · MuJoCo";
+      $("mode").textContent = initial.example.mode || "Drawer demo · MuJoCo";
       $("status").setAttribute("aria-live","polite");
-      for (const result of [initial.report, initial.example.alternative]) {
-        const route = result.labels.candidate;
-        const button = el("button","",route[0].toUpperCase() + route.slice(1) + " route");
+      const choices = initial.example.choices || ["Right route", "Center route"];
+      for (const [index, result] of [initial.report, initial.example.alternative].entries()) {
+        const button = el("button","",choices[index]);
         button.setAttribute("aria-pressed",String(result === initial.report));
         button.onclick = () => {
           for (const item of $("routes").children) item.setAttribute("aria-pressed",String(item === button));

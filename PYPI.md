@@ -19,18 +19,42 @@ python -m pip install faultline-robotics==0.1.0a2
 faultline-robotics demo
 ```
 
-Open **`faultline-demo/report/index.html`**. Both synthetic runs reach the
-goal. In the first run, the protected object moves **25 mm at step 42**,
-then returns to its starting point. The 10 mm limit catches a failure
-that the final frame would hide. The second run stays within the limit.
+### Catch a regression
 
-You can check the same recordings in Python.
+The demo creates two synthetic recordings named for a fix. Use the clean
+run (`after`) as the baseline and reintroduce the bump (`before`).
+
+```sh
+faultline-robotics compare faultline-demo/after faultline-demo/before --out runs/regression
+```
+
+**FAIL and exit 1 are expected.** Both runs finish the task. In the
+candidate, a nearby object moves **25 mm at step 42**, past its 10 mm
+limit. It returns to its starting point by the final frame. Open
+**`runs/regression/index.html`** to see the spike.
+
+### Verify the fix
+
+Switch back to the clean run. This comparison returns **PASS and exit 0**.
+
+```sh
+faultline-robotics compare faultline-demo/before faultline-demo/after --out runs/fixed
+```
+
+The demo itself exits 0 when the walkthrough succeeds. In a build from
+the latest source, `faultline-demo/index.html` also lets you switch between
+**Regression** and **Fix**.
+
+Run the same checks in Python.
 
 ```python
 from faultline_robotics import compare
 
-report = compare("faultline-demo/before", "faultline-demo/after")
-print(report["verdict"], report["counts"]["improved"])  # PASS 1
+clean, bump = "faultline-demo/after", "faultline-demo/before"
+change = compare(clean, bump)
+fix = compare(bump, clean)
+print(change["verdict"], change["counts"]["regressed"], "regressed")  # FAIL 1 regressed
+print(fix["verdict"], fix["counts"]["improved"], "improved")  # PASS 1 improved
 ```
 
 To repeat the demo, choose an unused path with
@@ -49,14 +73,25 @@ faultline-robotics init
 python mujoco_pair.py runs/route
 ```
 
-Open **`runs/route/report/index.html`**. Both routes reach the goal. The
+Test a shortcut against the accepted detour. Expect **FAIL and exit 1**.
+
+```sh
+faultline-robotics compare runs/route/detour runs/route/straight --out runs/shortcut
+```
+
+Open **`runs/shortcut/index.html`**. Both routes reach the goal. The
 straight route moves the parcel more than 10 mm at step 301 on the tested
-build. The detour leaves it alone. Expect **one improvement**.
+build. The detour leaves it alone. `runs/route/report/index.html` shows
+the reverse change passing.
 
 To [use your scene](https://github.com/harshahemanth/faultline-robotics/blob/main/docs/integrations.md#use-a-different-mujoco-scene),
 change the XML, body names, goal, controller, settling and release checks.
 Start both policies from the same state and record every physics step.
 Use a new output path for each comparison.
+
+For native robosuite 1.4.0, the
+[source example](https://github.com/harshahemanth/faultline-robotics/blob/main/docs/integrations.md#robosuite)
+records each physics step inside a control action.
 
 The [CI guide](https://github.com/harshahemanth/faultline-robotics/blob/main/docs/ci.md)
 covers the default gate, which blocks any candidate failure. The
