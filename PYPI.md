@@ -6,7 +6,7 @@ It checks task completion and identifies the first physics step when a
 protected object moved or rotated too far. Use a built-in placement check
 or supply your simulator's success signal and set limits for each object.
 
-## Quickstart with the published alpha
+## Quickstart
 
 Start in an empty directory with Python 3.11 or newer and Bash or zsh.
 The demo works offline after installation, without a clone, simulator or GPU.
@@ -15,9 +15,13 @@ The API may change during the alpha.
 ```sh
 python3 -m venv .venv
 source .venv/bin/activate
-python -m pip install faultline-robotics==0.1.0a2
+python -m pip install faultline-robotics==0.1.0a3
 faultline-robotics demo
 ```
+
+Open **`faultline-demo/index.html`**. Switch between **Regression**
+and **Fix**. The first failure is intentional. The demo exits 0 when
+the walkthrough succeeds.
 
 ### Catch a regression
 
@@ -40,10 +44,6 @@ Switch back to the clean run. This comparison returns **PASS and exit 0**.
 ```sh
 faultline-robotics compare faultline-demo/before faultline-demo/after --out runs/fixed
 ```
-
-The demo itself exits 0 when the walkthrough succeeds. In a build from
-the latest source, `faultline-demo/index.html` also lets you switch between
-**Regression** and **Fix**.
 
 Run the same checks in Python.
 
@@ -68,7 +68,7 @@ Continue in the same environment. The `sim` extra installs MuJoCo.
 loop to `mujoco_pair.py` in the current directory.
 
 ```sh
-python -m pip install 'faultline-robotics[sim]==0.1.0a2'
+python -m pip install 'faultline-robotics[sim]==0.1.0a3'
 faultline-robotics init
 python mujoco_pair.py runs/route
 ```
@@ -89,9 +89,10 @@ change the XML, body names, goal, controller, settling and release checks.
 Start both policies from the same state and record every physics step.
 Use a new output path for each comparison.
 
-For native robosuite 1.4.0, the
-[source example](https://github.com/harshahemanth/faultline-robotics/blob/main/docs/integrations.md#robosuite)
-records each physics step inside a control action.
+In an existing native robosuite 1.4.0 environment, run
+`faultline-robotics init --example robosuite` to copy the Panda example.
+The [robosuite recorder](https://github.com/harshahemanth/faultline-robotics/blob/main/docs/integrations.md#robosuite)
+captures each physics step inside a control action.
 
 The [CI guide](https://github.com/harshahemanth/faultline-robotics/blob/main/docs/ci.md)
 covers the default gate, which blocks any candidate failure. The
@@ -105,7 +106,7 @@ must stay open at least 150 mm for the final 50 ms. The milk and the
 glass have separate displacement and rotation limits.
 
 ```sh
-python -m pip install 'faultline-robotics[sim]==0.1.0a2'
+python -m pip install 'faultline-robotics[sim]==0.1.0a3'
 faultline-robotics demo drawer
 ```
 
@@ -121,7 +122,7 @@ Install the `server` extra, then use `serve` to start the
 for the recordings from the quickstart.
 
 ```sh
-python -m pip install 'faultline-robotics[server]==0.1.0a2'
+python -m pip install 'faultline-robotics[server]==0.1.0a3'
 faultline-robotics serve --root faultline-demo
 ```
 

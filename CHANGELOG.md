@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.1.0a3 · Record robosuite actions and catch regressions
 
 - Record each physics step in a native robosuite 1.4.0 control loop using
   `RobosuiteRecorder`. Copy the Panda example with
@@ -9,6 +9,9 @@
 - Open `faultline-demo/index.html` to switch between a blocked change
   and the fix. The previous `report/` folder still contains the fix.
   The editable MuJoCo example also checks the shortcut first.
+- Try the Gymnasium keypad in `examples/gymnasium_keypad.py`. It shows
+  how to capture a transient between observations when you control the
+  physics loop.
 - See completion and motion counts alongside the measured violation and
   limit in the optional pull request comment.
 

@@ -14,9 +14,9 @@ holds an action over several physics steps, use the
 
 ## robosuite
 
-**Source preview.** Use this checkout in an environment that already
-runs native robosuite 1.4.0. The published `0.1.0a2` package predates
-`RobosuiteRecorder`. We tested a single headless Panda with MuJoCo 3.3.7.
+Use `RobosuiteRecorder` in an existing native robosuite 1.4.0 environment.
+We tested a single headless Panda with MuJoCo 3.3.7. Faultline does not
+install robosuite.
 
 Keep your reset, settle check, controller and stopping conditions. Given a
 [Task](tasks.md) and a function `completed(data)`, change five lines in your
@@ -48,12 +48,12 @@ sensor readings and forces are not refreshed on this copy. For a placement
 
 ### Try a Panda reach
 
-In an environment that already runs robosuite 1.4.0, install this source
-checkout. Then copy the [editable example](../src/faultline_robotics/robosuite_reach.py)
-to the current directory.
+In an environment that already runs robosuite 1.4.0, copy the
+[editable example](../src/faultline_robotics/robosuite_reach.py) to the
+current directory.
 
 ```sh
-python -m pip install .
+python -m pip install faultline-robotics==0.1.0a3
 faultline-robotics init --example robosuite
 python robosuite_reach.py runs/robosuite
 ```
@@ -83,7 +83,7 @@ If you ran [Test your own policy](../README.md#test-your-own-policy), open
 use an empty directory in your activated Python 3.11+ environment.
 
 ```sh
-python -m pip install 'faultline-robotics[sim]==0.1.0a2'
+python -m pip install 'faultline-robotics[sim]==0.1.0a3'
 faultline-robotics init
 python mujoco_pair.py runs/route
 ```
@@ -95,7 +95,7 @@ For another copy use `faultline-robotics init my_scene.py`.
 
 The example drives a sphere past a loose parcel in zero gravity. It uses
 idealized velocity control and MuJoCo contacts. There is no gripper, so
-the carrier is free throughout. The source version shows both directions
+the carrier is free throughout. The example shows both directions
 of the comparison.
 
 ```text
@@ -110,8 +110,8 @@ Open runs/route/report/index.html
 
 Open the report to see the first violation at 0.602 s. The controller acts
 every 10 physics steps. The recorder keeps all 1,001 samples per run,
-including step zero. Run the shortcut check directly with either the
-published alpha or the source version. This command should exit 1.
+including step zero. Run the shortcut check directly to see the same
+gate your CI would run. This command should exit 1.
 
 ```sh
 faultline-robotics compare runs/route/detour runs/route/straight
@@ -183,7 +183,7 @@ you need in `observe` without advancing time.
 ## Run a batch of fresh tabletop trials
 
 ```sh
-python -m pip install 'faultline-robotics[sim]==0.1.0a2'
+python -m pip install 'faultline-robotics[sim]==0.1.0a3'
 faultline-robotics sweep bump clean runs/batch --trials 10 --seed 0
 ```
 

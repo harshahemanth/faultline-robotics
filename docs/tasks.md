@@ -12,7 +12,7 @@ Use an empty directory and a Python 3.11+ virtual environment. The
 `sim` extra includes MuJoCo.
 
 ```sh
-python -m pip install 'faultline-robotics[sim]==0.1.0a2'
+python -m pip install 'faultline-robotics[sim]==0.1.0a3'
 faultline-robotics demo drawer
 ```
 
@@ -80,7 +80,7 @@ in your simulator. Never call `mj_step` inside the callback.
 ## Record from another simulator
 
 This short, synthetic example needs only the base package
-(`python -m pip install faultline-robotics==0.1.0a2`). Replace the loop
+(`python -m pip install faultline-robotics==0.1.0a3`). Replace the loop
 with real physics readings in your application.
 
 ```python

@@ -39,17 +39,23 @@ upside down before sending them to the model, the can stayed on the table.
 
 ## Quickstart
 
-**Alpha 0.1.0a2** · Python 3.11+ · Bash or zsh · Windows untested
+**Alpha 0.1.0a3** · Python 3.11+ · Bash or zsh · Windows untested
 
 Start in an empty directory. The demo runs offline after installation,
 without a clone, simulator or GPU. The API may change during the alpha.
+If you're testing a checkout, [install from source](#install-from-source)
+and run `faultline-robotics demo`.
 
 ```sh
 python3 -m venv .venv
 source .venv/bin/activate
-python -m pip install faultline-robotics==0.1.0a2
+python -m pip install faultline-robotics==0.1.0a3
 faultline-robotics demo
 ```
+
+Open **`faultline-demo/index.html`**. Switch between **Regression**
+and **Fix**. The first failure is intentional. The demo exits 0 when
+the walkthrough succeeds.
 
 ### Catch a regression
 
@@ -73,10 +79,6 @@ Switch back to the clean run. This comparison returns **PASS and exit 0**.
 faultline-robotics compare faultline-demo/before faultline-demo/after --out runs/fixed
 ```
 
-In a build from this source, `demo` also puts both comparisons in
-**`faultline-demo/index.html`**. Switch between **Regression** and **Fix**.
-The demo itself exits 0 when the walkthrough succeeds.
-
 Run the same checks in Python.
 
 ```python
@@ -91,9 +93,9 @@ print(fix["verdict"], fix["counts"]["improved"], "improved")  # PASS 1 improved
 
 ## Test your own policy
 
-**Already using robosuite 1.4.0?** The [source preview](docs/integrations.md#robosuite)
-records every physics step in a native control loop with five lines of
-integration code. Copy the headless Panda example from that build with
+**Already using robosuite 1.4.0?** The [robosuite recorder](docs/integrations.md#robosuite)
+captures every physics step in a native control loop with five lines of
+integration code. Copy the headless Panda example with
 `faultline-robotics init --example robosuite`.
 
 For a standalone MuJoCo scene, use the quickstart environment on CPU.
@@ -101,7 +103,7 @@ For a standalone MuJoCo scene, use the quickstart environment on CPU.
 with the scene, two controllers, the physics loop and the comparison.
 
 ```sh
-python -m pip install 'faultline-robotics[sim]==0.1.0a2'
+python -m pip install 'faultline-robotics[sim]==0.1.0a3'
 faultline-robotics init
 python mujoco_pair.py runs/route
 ```
@@ -134,7 +136,7 @@ keeps both objects within their limits. Run the [drawer example](src/faultline_r
 on CPU in your Python environment.
 
 ```sh
-python -m pip install 'faultline-robotics[sim]==0.1.0a2'
+python -m pip install 'faultline-robotics[sim]==0.1.0a3'
 faultline-robotics demo drawer
 ```
 
