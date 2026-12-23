@@ -68,7 +68,11 @@ print(report["verdict"], report["counts"]["improved"])  # PASS 1
 
 ## Test your own policy
 
-Use the same environment to run a headless MuJoCo scene on CPU.
+**Already using robosuite 1.4.0?** The [source preview](docs/integrations.md#robosuite)
+records every physics step in a native control loop with five lines of
+integration code. It includes a headless Panda example.
+
+For a standalone MuJoCo scene, use the quickstart environment on CPU.
 `init` copies an [editable Python file](src/faultline_robotics/mujoco_pair.py)
 with the scene, two controllers, the physics loop and the comparison.
 

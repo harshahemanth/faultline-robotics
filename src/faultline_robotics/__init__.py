@@ -3,6 +3,7 @@
 from .compare import compare
 from .integration import Context, LeRobotPolicy, MujocoRecorder, capture_isaac, evaluate_mujoco
 from .reporting import save_report
+from .robosuite_recorder import RobosuiteRecorder
 from .scoring import MotionCheck, Outcome, Report, TaskReport, score
 from .trace import MotionLimit, Recorder, Scenario, Task, TaskRecorder, Trace, load, save
 
@@ -15,6 +16,7 @@ __all__ = [
     "Outcome",
     "Recorder",
     "Report",
+    "RobosuiteRecorder",
     "Scenario",
     "Task",
     "TaskRecorder",

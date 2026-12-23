@@ -8,8 +8,71 @@ The policy itself can use vision, language or other signals.
 For a drawer, a custom success signal or more than one protected object,
 use the [multi-object recording guide](tasks.md). The route example
 below uses the original placement and release check. If your environment
-holds an action over several physics steps, try the
+holds an action over several physics steps, use the
+[robosuite recorder](#robosuite) or see the
 [Gymnasium keypad](#gymnasium-with-physics-substeps).
+
+## robosuite
+
+**Source preview.** Use this checkout in an environment that already
+runs native robosuite 1.4.0. The published `0.1.0a2` package predates
+`RobosuiteRecorder`. We tested a single headless Panda with MuJoCo 3.3.7.
+
+Keep your reset, settle check, controller and stopping conditions. Given a
+[Task](tasks.md) and a function `completed(data)`, change five lines in your
+evaluation loop. Faultline captures the initial state at construction.
+
+```diff
++from faultline_robotics import RobosuiteRecorder
+
+ observation, settled = prepare(env)
++recording = RobosuiteRecorder(env, task, completed=completed, seed=seed,
++                              policy_id=checkpoint, settled=settled)
+ for _ in range(actions):
+     action = policy(observation)
+-    observation, reward, done, info = env.step(action)
++    observation, reward, done, info = recording.step(action)
+     if done:
+         break
++report = recording.save(output)
+```
+
+Set `steps=1 + actions * control_interval` when constructing the
+task. At 20 Hz with 2 ms physics steps this means 25 integrations per
+action. The recorder observes each `sim.step` during the call and restores
+the original method before returning, including on exceptions. The
+callback gets a separate MuJoCo state with current body positions and
+orientations. Read `qpos`, `qvel` or `data.body(name)` there. Contacts,
+sensor readings and forces are not refreshed on this copy. For a placement
+`Scenario`, supply `released` in place of `completed`.
+
+### Try a Panda reach
+
+From the source checkout in that environment, run the
+[complete example](../examples/robosuite_reach.py).
+
+```sh
+python -m pip install .
+python examples/robosuite_reach.py runs/reach
+```
+
+**Expect exit 1.** Open `runs/reach/report/index.html`. Both routes finish
+within 10 mm of the point 130 mm above the cube's starting position. The
+low route pushes the cube past its 10 mm limit at step 1,072 on the tested
+build. The example uses the Lift scene with a custom reach task. It does
+not score the native lift reward.
+
+The two runs recreate the controller and scene with the same seed.
+Reusing an environment can leave a different initial state even when the
+objects appear identical. Save before resetting, then create a fresh
+recorder for each run. An early `done` preserves the planned horizon,
+so a short recording cannot pass. A skipped integration, unexpected
+control interval or simulator error interrupts the recording. Reset
+and record again after correcting the problem.
+
+Use one caller per environment. Vectorized environments, automatic resets
+and batched `mj_step` calls are outside this adapter's scope. For a
+different physics loop, [record each integration directly](#adapt-the-file-to-your-scene).
 
 ## Use a different MuJoCo scene
 

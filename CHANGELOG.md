@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+- Record each physics step in a native robosuite 1.4.0 control loop using
+  `RobosuiteRecorder`. The Panda example compares two routes to the same
+  point and detects when the lower one moves a protected cube.
+
 ## 0.1.0a2 · Multi-object tasks
 
 - Add `Task`, `MotionLimit` and `TaskRecorder` for a simulator's completion
