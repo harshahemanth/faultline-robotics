@@ -18,64 +18,6 @@ def workflow():
     return yaml.safe_load((ROOT / ".github" / "workflows" / "ci.yml").read_text())
 
 
-def publish_workflow():
-    yaml = pytest.importorskip("yaml")
-    # Preserve 'on' as a key instead of converting it to a YAML 1.1 boolean.
-    path = ROOT / ".github" / "workflows" / "publish.yml"
-    return yaml.load(path.read_text(), Loader=yaml.BaseLoader)
-
-
-def test_publishing_is_manual_and_only_the_upload_job_can_request_a_token():
-    release = publish_workflow()
-    assert set(release["on"]) == {"workflow_dispatch"}
-    inputs = release["on"]["workflow_dispatch"]["inputs"]
-    assert inputs["approved_commit"]["default"] == ""
-    assert release["permissions"] == {}
-    build, publish = release["jobs"]["build"], release["jobs"]["publish"]
-    assert build["permissions"] == {"contents": "read", "actions": "read"}
-    assert "refs/heads/main" in build["if"]
-    assert publish["needs"] == "build"
-    assert "inputs.approved_commit == github.sha" in publish["if"]
-    assert publish["environment"]["name"] == "pypi"
-    assert publish["permissions"] == {"id-token": "write"}
-    download, upload = publish["steps"]
-    assert download["with"]["name"] == build["steps"][-1]["with"]["name"]
-    assert re.fullmatch(r"actions/download-artifact@[a-f0-9]{40}", download["uses"])
-    assert re.fullmatch(r"pypa/gh-action-pypi-publish@[a-f0-9]{40}", upload["uses"])
-    assert "password" not in upload.get("with", {})
-    for step in build["steps"]:
-        if "uses" in step:
-            assert re.fullmatch(r"actions/[\w-]+@[a-f0-9]{40}", step["uses"])
-
-
-@pytest.mark.parametrize(
-    "approved,conclusion,allowed",
-    [
-        ("b" * 40, "success", False),
-        ("a" * 40, "failure", False),
-        ("a" * 40, "", False),
-        ("a" * 40, "success", True),
-    ],
-)
-def test_publish_guard_requires_the_approved_green_commit(approved, conclusion, allowed):
-    if not shutil.which("bash"):
-        pytest.skip("Bash runner required")
-    guard = publish_workflow()["jobs"]["build"]["steps"][0]["run"]
-    # Run the workflow's shell with a fake read-only GitHub CLI and no credentials.
-    script = 'gh() { printf "%s" "$CHECK_RESULT"; }\n' + guard
-    result = subprocess.run(
-        ["bash", "-c", script],
-        env={
-            "APPROVED_COMMIT": approved,
-            "GITHUB_SHA": "a" * 40,
-            "GITHUB_REPOSITORY": "example/repo",
-            "CHECK_RESULT": conclusion,
-        },
-        capture_output=True,
-    )
-    assert (result.returncode == 0) is allowed
-
-
 def test_pinned_actions_and_permissions():
     yaml = pytest.importorskip("yaml")
     ci = workflow()

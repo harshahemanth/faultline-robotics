@@ -1,0 +1,32 @@
+name: Request release from tag
+
+on:
+  push:
+    tags: ["v[0-9]*.[0-9]*.[0-9]*"]
+
+permissions: {}
+
+jobs:
+  request:
+    if: >-
+      github.repository == 'harshahemanth/faultline-robotics' &&
+      github.ref_type == 'tag' && github.event.created &&
+      !github.event.deleted && !github.event.forced
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    permissions:
+      actions: write
+    steps:
+      # The pypi environment accepts main only. Never check out code from a tag here.
+      - name: Request publication through the main branch workflow
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          if [[ ! "$GITHUB_REF_NAME" =~ ^v[0-9]+\.[0-9]+\.[0-9]+((a|b|rc)[0-9]+)?$ ]]; then
+            echo "Ignoring a non-release tag."
+            exit 0
+          fi
+          gh workflow run publish.yml --repo "$GITHUB_REPOSITORY" --ref main \
+            -f "approved_commit=$GITHUB_SHA" -f "release_tag=$GITHUB_REF_NAME"
+          echo "Requested $GITHUB_REF_NAME. [Follow the publishing run]($GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/workflows/publish.yml)." >> "$GITHUB_STEP_SUMMARY"

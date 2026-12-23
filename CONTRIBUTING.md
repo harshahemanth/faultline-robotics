@@ -42,6 +42,40 @@ creates a source archive and wheel in `dist/`, and checks the
 fresh environment for the offline CLI demo and Python example.
 This check never publishes a package.
 
+## Release a version
+
+**Pushing a version tag on the upstream repository requests a public
+PyPI upload and a GitHub release.** Ordinary pushes to `main` run CI only.
+For a build check, run **Publish to PyPI** on `main` with **both inputs
+blank**. The check builds and tests both distributions and skips publication.
+
+1. Set the version in `pyproject.toml`, update the installation commands and
+   add a matching `## 0.1.0a2 · Title` section to [the changelog](CHANGELOG.md).
+   Merge those changes into `main`. Review the exact commit and its CI run.
+2. Create a single lightweight or annotated tag on that commit. Its name
+   must be `v` followed by the exact package version. Alpha, beta and
+   release candidate tags such as `v0.1.0a2`, `v0.1.0b1` and `v0.1.0rc1`
+   create GitHub prereleases. A tag like `v0.1.0` creates a stable release.
+   Development builds are ineligible.
+3. When ready to publish, push **only that tag**. The [tag workflow](.github/workflows/release-tag.yml)
+   requests the [publisher](.github/workflows/publish.yml) on `main`. Follow
+   **Publish to PyPI** to see the actual result. The request job only
+   confirms dispatch.
+
+The publisher waits up to 25 minutes for successful push CI on the same
+commit. It verifies that the tag points to the current tip of `main`,
+checks both installs and rechecks the refs and CI before the PyPI upload.
+Keep the GitHub `pypi` environment restricted to `main` and the existing
+PyPI trusted publisher bound to `publish.yml`. Limit upstream version tag
+creation to maintainers who may publish packages.
+
+If the build stops before upload, resolve the problem and verify the
+commit is still current. To retry the same tagged version from **Publish
+to PyPI**, enter the full main commit SHA **and** the existing tag.
+If PyPI succeeded and only the GitHub release failed, rerun just the
+failed job. Check PyPI first if upload status is unclear. Never move a
+published tag or reuse a published version for changed files.
+
 ## Tests and bug reports
 
 For a scoring change, include a passing control, a known failure and an
