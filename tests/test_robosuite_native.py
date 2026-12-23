@@ -1,20 +1,16 @@
 """Optional end-to-end test in an existing robosuite 1.4.0 environment."""
 
-import runpy
 from copy import copy, deepcopy
-from pathlib import Path
-from types import SimpleNamespace
 
 import numpy as np
 import pytest
 
 from faultline_robotics import MujocoRecorder, compare, load
+from faultline_robotics import robosuite_reach as reach
 
 suite = pytest.importorskip("robosuite")
 if suite.__version__ != "1.4.0":
     pytest.skip("This example targets robosuite 1.4.0", allow_module_level=True)
-path = Path(__file__).resolve().parents[1] / "examples" / "robosuite_reach.py"
-reach = SimpleNamespace(**runpy.run_path(str(path)))
 
 
 def reference_episode(env, transitions, output):

@@ -37,18 +37,24 @@ def main(argv=None) -> int:
         release = "source checkout"
     parser.add_argument("--version", action="version", version=f"faultline-robotics {release}")
     commands = parser.add_subparsers(dest="command", required=True)
+    examples = {
+        "route": "mujoco_pair.py",
+        "drawer": "mujoco_drawer.py",
+        "robosuite": "robosuite_reach.py",
+    }
     init = commands.add_parser(
         "init",
         help="copy an editable MuJoCo comparison into the current directory",
         description="Copy an editable MuJoCo example without overwriting an existing file. "
-        "Choose route for placement or drawer for a custom completion signal and two objects.",
+        "Choose route for placement, drawer for multiple protected objects, "
+        "or robosuite for a Panda reach in a native robosuite 1.4.0 environment.",
     )
-    init.add_argument("--example", choices=("route", "drawer"), default="route")
+    init.add_argument("--example", choices=tuple(examples), default="route")
     init.add_argument(
         "path",
         type=Path,
         nargs="?",
-        help="new Python file (defaults to mujoco_pair.py or mujoco_drawer.py)",
+        help="new Python file (defaults to the selected example's filename)",
     )
     reporting.add_compare(commands)
     sweep.add_sweep(commands)
@@ -140,7 +146,7 @@ def main(argv=None) -> int:
     args = parser.parse_args(argv)
     try:
         if args.command == "init":
-            filename = "mujoco_drawer.py" if args.example == "drawer" else "mujoco_pair.py"
+            filename = examples[args.example]
             args.path = args.path or Path(filename)
             template = (files("faultline_robotics") / filename).read_bytes()
             try:
@@ -153,7 +159,10 @@ def main(argv=None) -> int:
                 print(f"Cannot write {args.path} ({error.strerror})", file=sys.stderr)
                 return 2
             print(f"Wrote {args.path}.")
-            if find_spec("mujoco") is None:
+            if args.example == "robosuite":
+                print("Use an existing robosuite 1.4.0 environment. Tested with MuJoCo 3.3.7.")
+                print("Expect exit 1 when the low route moves the cube past its limit.")
+            elif find_spec("mujoco") is None:
                 constraint = f"=={release}" if release != "source checkout" else ""
                 print(
                     f"Install MuJoCo with python -m pip install 'faultline-robotics[sim]{constraint}'"

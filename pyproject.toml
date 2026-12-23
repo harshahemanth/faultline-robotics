@@ -87,5 +87,5 @@ module = ["faultline_robotics.trace", "faultline_robotics.scoring", "faultline_r
 disallow_untyped_defs = true
 
 [[tool.mypy.overrides]]
-module = ["mujoco.*", "pyarrow.*"]
+module = ["mujoco.*", "pyarrow.*", "robosuite.*"]
 ignore_missing_imports = true

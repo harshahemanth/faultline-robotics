@@ -1,4 +1,6 @@
 import json
+import runpy
+import sys
 from dataclasses import replace
 from pathlib import Path
 
@@ -168,6 +170,25 @@ def test_init_is_editable_without_mujoco_and_never_overwrites(tmp_path, monkeypa
     assert script.read_text() == "# local edits"
     assert main(["init", "my task.py"]) == 0
     assert "python 'my task.py' runs/route" in capsys.readouterr().out
+
+
+def test_init_robosuite_needs_no_simulator_and_preserves_edits(tmp_path, monkeypatch, capsys):
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.setitem(sys.modules, "robosuite", None)
+    assert main(["init", "--example", "robosuite"]) == 0
+    output = capsys.readouterr().out
+    assert "robosuite 1.4.0" in output and "Expect exit 1" in output
+    assert "Run python robosuite_reach.py runs/robosuite" in output
+    script = tmp_path / "robosuite_reach.py"
+    assert "recording.step(action)" in script.read_text()
+    monkeypatch.setattr(sys, "argv", [str(script), "runs/robosuite"])
+    with pytest.raises(SystemExit) as exc:
+        runpy.run_path(str(script), run_name="__main__")
+    assert exc.value.code == 2 and "robosuite 1.4.0" in capsys.readouterr().err
+    assert not (tmp_path / "runs/robosuite").exists()
+    script.write_text("# user edits")
+    assert main(["init", "--example", "robosuite"]) == 2
+    assert script.read_text() == "# user edits"
 
 
 @pytest.fixture

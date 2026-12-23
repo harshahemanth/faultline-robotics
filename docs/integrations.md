@@ -48,15 +48,17 @@ sensor readings and forces are not refreshed on this copy. For a placement
 
 ### Try a Panda reach
 
-From the source checkout in that environment, run the
-[complete example](../examples/robosuite_reach.py).
+In an environment that already runs robosuite 1.4.0, install this source
+checkout. Then copy the [editable example](../src/faultline_robotics/robosuite_reach.py)
+to the current directory.
 
 ```sh
 python -m pip install .
-python examples/robosuite_reach.py runs/reach
+faultline-robotics init --example robosuite
+python robosuite_reach.py runs/robosuite
 ```
 
-**Expect exit 1.** Open `runs/reach/report/index.html`. Both routes finish
+**Expect exit 1.** Open `runs/robosuite/report/index.html`. Both routes finish
 within 10 mm of the point 130 mm above the cube's starting position. The
 low route pushes the cube past its 10 mm limit at step 1,072 on the tested
 build. The example uses the Lift scene with a custom reach task. It does

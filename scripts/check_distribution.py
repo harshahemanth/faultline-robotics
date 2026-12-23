@@ -113,10 +113,14 @@ def check_install(artifact: Path) -> None:
         output = run(cli, "demo")
         assert output.index("Gate FAIL") < output.index("Gate PASS")
         print(output)
-        run(cli, "init", "--example", "drawer")
-        assert (work / "mujoco_drawer.py").read_bytes() == (
-            ROOT / "src" / PACKAGE / "mujoco_drawer.py"
-        ).read_bytes()
+        for name, filename in (
+            ("drawer", "mujoco_drawer.py"),
+            ("robosuite", "robosuite_reach.py"),
+        ):
+            run(cli, "init", "--example", name)
+            assert (work / filename).read_bytes() == (
+                ROOT / "src" / PACKAGE / filename
+            ).read_bytes()
         report = work / "faultline-demo" / "report"
         result = json.loads((report / "comparison.json").read_text())
         assert result["verdict"] == "PASS" and result["counts"]["improved"] == 1

@@ -93,7 +93,8 @@ print(fix["verdict"], fix["counts"]["improved"], "improved")  # PASS 1 improved
 
 **Already using robosuite 1.4.0?** The [source preview](docs/integrations.md#robosuite)
 records every physics step in a native control loop with five lines of
-integration code. It includes a headless Panda example.
+integration code. Copy the headless Panda example from that build with
+`faultline-robotics init --example robosuite`.
 
 For a standalone MuJoCo scene, use the quickstart environment on CPU.
 `init` copies an [editable Python file](src/faultline_robotics/mujoco_pair.py)
