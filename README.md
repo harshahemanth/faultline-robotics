@@ -147,6 +147,10 @@ runs. The whole comparison travels in that one offline file.
 Run `faultline-robotics init --example drawer` to copy the scene and
 [adapt the checks to your own task](docs/tasks.md).
 
+In the [quarter-turn example](docs/tasks.md#allow-spin-and-catch-tilt)
+from the source checkout, both controllers turn a bottle 90° and finish
+upright. Only one tips it during the turn.
+
 ## Inspect the LIBERO recordings
 
 The recordings from the video are in the repository. The fixed LIBERO

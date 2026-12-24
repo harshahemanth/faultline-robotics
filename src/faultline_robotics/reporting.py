@@ -7,10 +7,20 @@ import xml.etree.ElementTree as ET
 from pathlib import Path
 
 from .compare import EXIT
+from .upright import stays_upright
 
 
 def _clean(value):
     return re.sub(r"[\x00-\x1f\x7f-\x9f\ud800-\udfff\ufffe\uffff]", " ", str(value))
+
+
+def crossing_values(value: float, limit: float) -> tuple[str, str]:
+    """Show enough significant digits to distinguish a crossing from its limit."""
+    for digits in range(6, 18):
+        shown = f"{value:.{digits}g}", f"{limit:.{digits}g}"
+        if shown[0] != shown[1]:
+            return shown
+    return str(value), str(limit)
 
 
 def _evidence(row):
@@ -36,6 +46,9 @@ def _evidence(row):
         side = "Candidate" if after["first_observed"] else "Baseline"
         if event["rule"] == "displacement_m":
             metric = f"{1000 * event['value']:.3f} mm > {1000 * event['limit']:.3f} mm"
+        elif event["rule"] == "tilt_rad":
+            value, limit = crossing_values(event["value"], event["limit"])
+            metric = f"tilt {value} rad > {limit} rad"
         else:
             metric = f"{event['value']:.3g} rad > {event['limit']:.3g} rad"
         return f"{side} {event['body']} at {event['seconds']:.4f} s (step {event['step']}), {metric}"
@@ -54,6 +67,13 @@ def _detail(row):
         ]
         if changed:
             details.append(f"{label} on " + ", ".join(changed))
+    upright = [
+        f"{check['body']} ({check['limit']} rad)"
+        for check in row.get("candidate", {}).get("checks", [])
+        if check["rule"] == "tilt_rad"
+    ]
+    if upright:
+        details.append("Tilt replaces rotation for " + ", ".join(upright))
     return " · ".join(details)
 
 
@@ -131,6 +151,24 @@ def add_gate(parser):
     )
 
 
+def add_upright(parser):
+    parser.add_argument(
+        "--upright",
+        action="append",
+        nargs=2,
+        metavar=("BODY", "MAX_TILT_RAD"),
+        help="For a v2 Task, replace this body's full rotation check with a tilt limit "
+        "in radians between local +Z and world +Z. Repeat for more bodies.",
+    )
+
+
+def parse_upright(args):
+    return [
+        stays_upright(body, max_tilt=float(limit))
+        for body, limit in (getattr(args, "upright", None) or ())
+    ]
+
+
 def add_compare(commands):
     p = commands.add_parser(
         "compare",
@@ -141,6 +179,7 @@ def add_compare(commands):
     p.add_argument("baseline", type=Path)
     p.add_argument("candidate", type=Path)
     add_gate(p)
+    add_upright(p)
     p.add_argument("--workers", type=int, default=1)
     p.add_argument("--min-pairs", type=int, default=1)
     p.add_argument(
@@ -182,6 +221,7 @@ def run_compare(args):
         gate=args.gate,
         min_pairs=args.min_pairs,
         workers=args.workers,
+        upright=parse_upright(args),
     )
     if args.out:
         save_report(report, args.out, clip=args.clip)

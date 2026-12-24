@@ -127,3 +127,50 @@ reading. A missing named body becomes null for that step. An extra name
 is rejected to catch typos. Gaps, changed rules or a changed starting
 state block the comparison. See the [v2 format](trace.md#task-format-v2)
 for details.
+
+## Allow spin and catch tilt
+
+Suppose a controller must turn a bottle by 90° without tipping it.
+The default rotation limit counts the turn itself. Use `stays_upright`
+to measure how far the bottle leans from vertical. The displacement
+limit still applies.
+
+This feature is in the development checkout after 0.1.0a3. From its root,
+install `python -m pip install '.[sim]'` for the [MuJoCo example](../examples/upright.py).
+
+```sh
+python examples/upright.py runs/bottle
+```
+
+**Expect FAIL and exit 1.** Open `runs/bottle/report/index.html`.
+Both controllers turn the fixture a quarter turn and end with the bottle
+upright. Only `tip` leans past the 0.2 radian limit (about 11.5°) during
+the turn. Select **bottle tilt** to see when it happened.
+
+Rescore the same v2 Task recordings offline with the base package.
+The following comparison blocks the change with exit 1.
+
+```sh
+faultline-robotics compare runs/bottle/spin runs/bottle/tip --upright bottle 0.2
+```
+
+Use `--upright BODY MAX_TILT_RAD` on `inspect`, `rescore` or `compare`.
+Repeat it for multiple protected bodies. The CLI uses each body's local
++Z axis. In Python, set `local_up` to the signed direction that points up
+in the body's own coordinates. Use `(0, 1, 0)` for a bottle modeled along
+local +Y, for example.
+
+```python
+from faultline_robotics import compare, load, score, stays_upright
+
+bottle = stays_upright("bottle", max_tilt=0.2, local_up=(0, 0, 1))
+print(score(load("runs/bottle/spin"), upright=bottle).verdict)  # PASS
+change = compare("runs/bottle/spin", "runs/bottle/tip", upright=bottle)
+print(change["verdict"], change["cases"][0]["first_new_motion"]["rule"])  # FAIL tilt_rad
+```
+
+The rule replaces the selected body's full rotation limit for this
+evaluation on both sides. It leaves the recordings and other rules
+unchanged. Pass a list of rules for multiple bodies. Keep the default
+rotation check if twisting also matters. Choose the rule and limit
+before comparing policies. See the [orientation convention](trace.md#task-format-v2).

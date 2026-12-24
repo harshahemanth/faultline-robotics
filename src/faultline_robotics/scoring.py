@@ -6,6 +6,7 @@ from enum import StrEnum
 import numpy as np
 
 from .trace import NEIGHBOR_WXYZ, NEIGHBOR_XYZ, TARGET_XYZ, MotionLimit, Task, Trace
+from .upright import Axis, Upright, UprightRules, tilt_series, upright_rules
 
 
 class Outcome(StrEnum):
@@ -37,6 +38,11 @@ class MotionCheck:
 
 
 @dataclass(frozen=True)
+class TiltCheck(MotionCheck):
+    local_up: Axis
+
+
+@dataclass(frozen=True)
 class Report:
     completion: Outcome
     constraint: Outcome
@@ -60,8 +66,16 @@ class TaskReport(Report):
     completion_failed_step: int | None = None
 
 
-def score(trace: Trace) -> Report:
+def score(trace: Trace, *, upright: UprightRules = ()) -> Report:
+    """Score a trace, optionally replacing selected Task rotation limits with tilt."""
     scenario = trace.scenario
+    overrides = {rule.body: rule for rule in upright_rules(upright)}
+    if overrides:
+        if not isinstance(scenario, Task):
+            raise ValueError("Upright checks require a v2 Task recording")
+        unknown_bodies = overrides.keys() - {limit.body for limit in scenario.protected}
+        if unknown_bodies:
+            raise ValueError(f"Unknown protected body for upright check: {min(unknown_bodies)}")
     samples = trace.samples
     unknown = Outcome.INSUFFICIENT_DATA
     report_type = TaskReport if isinstance(scenario, Task) else Report
@@ -101,7 +115,12 @@ def score(trace: Trace) -> Report:
         for limit in scenario.protected:
             cols = limit.columns
             results, problems = motion_checks(
-                steps, coordinates(cols[:3]), coordinates(cols[3:]), limit, complete=complete
+                steps,
+                coordinates(cols[:3]),
+                coordinates(cols[3:]),
+                limit,
+                complete=complete,
+                upright=overrides.get(limit.body),
             )
             issues.extend(f"{limit.body}: {problem}" for problem in problems)
             checks.extend(results)
@@ -154,7 +173,9 @@ def score(trace: Trace) -> Report:
     return Report(completion, constraint, tuple(issues), first_violation)
 
 
-def motion_series(neighbor: np.ndarray, quat: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
+def motion_series(
+    neighbor: np.ndarray, quat: np.ndarray, *, local_up: Axis | None = None
+) -> tuple[np.ndarray, np.ndarray]:
     """SI readings at each physics step. Missing baselines invalidate only their channel."""
     distance = np.full(len(neighbor), np.nan)
     angle = np.full(len(quat), np.nan)
@@ -166,7 +187,11 @@ def motion_series(neighbor: np.ndarray, quat: np.ndarray) -> tuple[np.ndarray, n
         if pos_ok[0]:
             distance[pos_ok] = np.hypot.reduce(neighbor[pos_ok] - neighbor[0], axis=1)
     rot_ok = np.isfinite(quat).all(axis=1) & np.isclose(norms, 1.0, rtol=1e-5)
-    if rot_ok[0]:
+    if local_up is not None:
+        # Tilt is absolute. A later valid sample can prove a violation even
+        # if the starting orientation is missing. A gap still blocks a pass.
+        angle[rot_ok] = tilt_series(quat[rot_ok] / norms[rot_ok, None], local_up)
+    elif rot_ok[0]:
         normalized = quat[rot_ok] / norms[rot_ok, None]
         # q and -q represent the same orientation. atan2 is stable near zero.
         delta = 4 * np.arctan2(
@@ -184,21 +209,28 @@ def motion_checks(
     limit: MotionLimit,
     *,
     complete: bool,
+    upright: Upright | None = None,
 ) -> tuple[list[MotionCheck], list[str]]:
     """Keep both channels, even when one already failed or lost evidence."""
-    distance, angle = motion_series(xyz, wxyz)
+    distance, angle = motion_series(xyz, wxyz, local_up=upright.local_up if upright else None)
+    rotation = (
+        ("tilt_rad", upright.max_tilt) if upright else ("rotation_rad", limit.max_rotation)
+    )
     issues = []
-    checks = []
+    checks: list[MotionCheck] = []
     for name, values, threshold, channel in (
         ("displacement_m", distance, limit.max_displacement, "position"),
-        ("rotation_rad", angle, limit.max_rotation, "quaternion"),
+        (rotation[0], angle, rotation[1], "quaternion"),
     ):
         valid = np.isfinite(values)
         if not valid.all():
             issues.append(f"invalid neighbor {channel}")
         indices = np.flatnonzero(valid)
         peak = indices[values[indices].argmax()] if len(indices) else None
-        exceeded = np.flatnonzero(valid & (values > threshold))
+        # For a nonvertical local axis, nearly cancelling unit-vector
+        # components can add absolute roundoff even at small tilt limits.
+        boundary = threshold + 8 * np.finfo(float).eps if name == "tilt_rad" else threshold
+        exceeded = np.flatnonzero(valid & (values > boundary))
         event = None
         outcome = Outcome.INSUFFICIENT_DATA
         if len(exceeded):
@@ -207,18 +239,20 @@ def motion_checks(
             outcome = Outcome.FAIL
         elif complete and valid.all() and len(values):
             outcome = Outcome.PASS
-        checks.append(
-            MotionCheck(
-                limit.body,
-                name,
-                threshold,
-                outcome,
-                event,
-                float(values[peak]) if peak is not None else None,
-                int(steps[peak]) if peak is not None else None,
-                float(values[-1]) if len(valid) and valid[-1] else None,
-            )
+        fields = (
+            limit.body,
+            name,
+            threshold,
+            outcome,
+            event,
+            float(values[peak]) if peak is not None else None,
+            int(steps[peak]) if peak is not None else None,
+            float(values[-1]) if len(valid) and valid[-1] else None,
         )
+        if upright and name == "tilt_rad":
+            checks.append(TiltCheck(*fields, upright.local_up))
+        else:
+            checks.append(MotionCheck(*fields))
     return checks, issues
 
 

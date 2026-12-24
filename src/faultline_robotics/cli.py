@@ -143,6 +143,8 @@ def main(argv=None) -> int:
         epilog=statuses,
     )
     grade.add_argument("path", type=Path, metavar="RECORDING", help=recording)
+    for command in (view, grade):
+        reporting.add_upright(command)
     for command in (grade, rerun):
         command.add_argument("--json", action="store_true", help="print the report as JSON")
     args = parser.parse_args(argv)
@@ -228,7 +230,10 @@ def main(argv=None) -> int:
             else:
                 regression.record(args.case, args.path)
         report: Report
+        upright = reporting.parse_upright(args)
         if (args.path / "libero.json").is_file():
+            if upright:
+                raise ValueError("Upright checks require a v2 Task recording")
             if (args.path / "manifest.json").exists():
                 raise ValueError("Cannot mix tabletop and LIBERO manifests")
             report = libero.rescore(args.path)
@@ -238,7 +243,7 @@ def main(argv=None) -> int:
             counts = f"{report.physics_samples} physics samples, {report.controls} controls"
         else:
             trace = load(args.path)
-            report = score(trace)
+            report = score(trace, upright=upright)
             source = trace.source
             dt = trace.scenario.dt
             if isinstance(trace.scenario, Task):
@@ -282,13 +287,16 @@ def main(argv=None) -> int:
         )
         if event := report.first_observed:
             print(f"First observed violation at step {event.step} ({event.step * dt:.4f} s)")
-            print(f"{neighbor} {event.rule} = {event.value:.6g} > {event.limit:.6g}")
+            value, limit = reporting.crossing_values(event.value, event.limit)
+            print(f"{neighbor} {event.rule} = {value} > {limit}")
         if isinstance(report, TaskReport):
             if report.completion_failed_step is not None:
                 print(f"Completion signal false at hold step {report.completion_failed_step}")
             for check in report.checks:
                 first = check.first_observed
                 detail = f" at step {first.step}" if first else ""
+                if check.rule == "tilt_rad":
+                    detail += f" (limit {check.limit:.6g} rad, local +Z against world +Z)"
                 print(f"  {check.body} {check.rule}  {check.outcome}{detail}")
         if isinstance(report, libero.LiberoReport):
             if report.first_control is not None:

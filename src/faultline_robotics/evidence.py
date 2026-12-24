@@ -14,6 +14,7 @@ import pyarrow.parquet as pq
 from . import libero
 from .scoring import Outcome, Report, TaskReport, motion_series, score
 from .trace import NEIGHBOR_XYZ, Task, load
+from .upright import UprightRules, upright_rules
 
 DATA_FILES = (
     "manifest.json",
@@ -53,7 +54,7 @@ class Identity:
         return asdict(self)
 
 
-def _sample_curve(steps, values, buckets, event=None):
+def _sample_curve(steps, values, buckets, event=None, *, exact=False):
     """Retain extrema and the first offending step, without resampling the clock."""
     indices = {0, len(values) - 1}
     if event:
@@ -63,13 +64,14 @@ def _sample_curve(steps, values, buckets, event=None):
         if len(block):
             indices.add(int(block[values[block].argmax()]))
             indices.add(int(block[values[block].argmin()]))
-    return [_point(steps, values, i) for i in sorted(indices)]
+    return [_point(steps, values, i, exact=exact) for i in sorted(indices)]
 
 
-def _point(steps, values, index):
+def _point(steps, values, index, *, exact=False):
+    value = float(values[index])
     return [
         int(steps[index]) if np.isfinite(steps[index]) else None,
-        round(float(values[index]), 7) if np.isfinite(values[index]) else None,
+        (value if exact else round(value, 7)) if math.isfinite(value) else None,
     ]
 
 
@@ -118,7 +120,7 @@ class Evidence:
             **asdict(event),
             "body": body,
             "seconds": round(event.step * self.dt, 9),
-            "control": (event.step - 1) // self.control_interval,
+            "control": (event.step - 1) // self.control_interval if event.step else None,
         }
 
     def summary(self, *, samples: int = 0) -> dict:
@@ -149,6 +151,8 @@ class Evidence:
             checks = []
             for check in report.checks:
                 item = asdict(check)
+                if "local_up" in item:
+                    item["local_up"] = list(item["local_up"])
                 item["first_observed"] = self._timed_event(check.body, check.first_observed)
                 checks.append(item)
             if samples and self.poses is not None and self.complete:
@@ -162,13 +166,21 @@ class Evidence:
                     columns = [
                         self.poses[f"{body}.{axis}"].to_numpy() for axis in libero.POSE_AXES
                     ]
+                    orientation = "tilt_rad" if (body, "tilt_rad") in by_key else "rotation_rad"
+                    _, angular_check = by_key[(body, orientation)]
                     distance, angle = motion_series(
-                        np.column_stack(columns[:3]), np.column_stack(columns[3:])
+                        np.column_stack(columns[:3]),
+                        np.column_stack(columns[3:]),
+                        local_up=angular_check.get("local_up"),
                     )
-                    for rule, values in (("displacement_m", distance), ("rotation_rad", angle)):
+                    for rule, values in (("displacement_m", distance), (orientation, angle)):
                         check, item = by_key[(body, rule)]
                         item["curve"] = _sample_curve(
-                            self.steps, values, budget, check.first_observed
+                            self.steps,
+                            values,
+                            budget,
+                            check.first_observed,
+                            exact=rule == "tilt_rad",
                         )
             data["checks"] = checks
         if isinstance(report, libero.LiberoReport) and report.task_motion:
@@ -264,8 +276,11 @@ def _libero_identity(path, rows):
     )
 
 
-def _trace_identity(path, trace):
+def _trace_identity(path, trace, upright=()):
     scenario = asdict(trace.scenario)
+    if upright:
+        # Require matching recorded tasks as well as the effective rescore rules.
+        scenario["upright"] = [asdict(rule) for rule in upright]
     initial = _initial(trace.samples)
     if isinstance(trace.scenario, Task) and (path / "start.json").exists():
         raise ValueError("A task recording needs context.json, not a tabletop start")
@@ -327,10 +342,15 @@ def _trace_identity(path, trace):
     )
 
 
-def inspect_episode(path: str | Path, *, identify: bool = False) -> Evidence:
+def inspect_episode(
+    path: str | Path, *, identify: bool = False, upright: UprightRules = ()
+) -> Evidence:
     path = Path(path)
     check_files(path)
+    rules = upright_rules(upright)
     if (path / "libero.json").is_file():
+        if rules:
+            raise ValueError("Upright checks require a v2 Task recording")
         libero_report = libero.rescore(path)
         peak = libero_report.max_displacement
         body = libero_report.first_body or (peak.body if peak else libero.BODIES[1])
@@ -351,7 +371,7 @@ def inspect_episode(path: str | Path, *, identify: bool = False) -> Evidence:
         )
     trace = load(path)
     scenario = trace.scenario
-    report = score(trace)
+    report = score(trace, upright=rules)
     if isinstance(scenario, Task):
         assert isinstance(report, TaskReport)
         first_body = report.first_body or scenario.protected[0].body
@@ -370,7 +390,7 @@ def inspect_episode(path: str | Path, *, identify: bool = False) -> Evidence:
         trace.samples["step"].to_numpy(),
         displacement_mm,
         max_displacement * 1000,
-        _trace_identity(path, trace) if identify else None,
+        _trace_identity(path, trace, rules) if identify else None,
         scenario.control_interval,
         poses=trace.samples if isinstance(scenario, Task) else None,
         completion_id=scenario.completion_id if isinstance(scenario, Task) else None,

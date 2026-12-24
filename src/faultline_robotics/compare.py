@@ -7,6 +7,7 @@ import pyarrow as pa
 
 from .evidence import inspect_episode
 from .scoring import Outcome
+from .upright import Upright, UprightRules, upright_rules
 
 SCHEMA = "faultline.comparison/1"
 MAX_CASES = 10_000
@@ -78,7 +79,13 @@ def cases(path: str | Path) -> dict[str, Path]:
     return result
 
 
-def _pair(key: str, baseline: Path | None, candidate: Path | None, points: int) -> dict:
+def _pair(
+    key: str,
+    baseline: Path | None,
+    candidate: Path | None,
+    points: int,
+    upright: tuple[Upright, ...] = (),
+) -> dict:
     regressions: list[str] = []
     improvements: list[str] = []
     row: dict = {
@@ -92,8 +99,8 @@ def _pair(key: str, baseline: Path | None, candidate: Path | None, points: int) 
             raise ValueError("Missing baseline case")
         if candidate is None:
             raise ValueError("Missing candidate case")
-        before = inspect_episode(baseline, identify=True)
-        after = inspect_episode(candidate, identify=True)
+        before = inspect_episode(baseline, identify=True, upright=upright)
+        after = inspect_episode(candidate, identify=True, upright=upright)
         baseline_id, candidate_id = before.identity, after.identity
         if baseline_id is None or candidate_id is None:
             raise ValueError("Missing recording identity")
@@ -169,6 +176,7 @@ def compare(
     gate: str = "all",
     min_pairs: int = 1,
     workers: int = 1,
+    upright: UprightRules = (),
 ) -> dict:
     """Rescore saved runs without executing a controller or trusting stored verdicts.
 
@@ -176,7 +184,9 @@ def compare(
     block newly failing completion or motion checks. Task and LIBERO recordings
     compare each body's translation and rotation independently. Legacy v1 uses
     one motion check. An already failing check can worsen without blocking this
-    gate. Incomplete evidence blocks both gates.
+    gate. Incomplete evidence blocks both gates. For v2 Tasks, upright
+    replaces the specified bodies' rotation checks on both sides with
+    absolute tilt checks. It leaves all other limits in force.
     """
     if gate not in ("all", "regressions"):
         raise ValueError("gate must be all or regressions")
@@ -184,6 +194,7 @@ def compare(
         raise ValueError(f"min_pairs must be between 1 and {MAX_CASES}")
     if type(workers) is not int or not 1 <= workers <= 16:
         raise ValueError("workers must be between 1 and 16")
+    rules = upright_rules(upright)
     baseline_cases = cases(baseline)
     candidate_cases = cases(candidate)
     keys = sorted(baseline_cases.keys() | candidate_cases.keys())
@@ -194,7 +205,7 @@ def compare(
     points = 80 if len(keys) <= 100 else 20 if len(keys) <= 1000 else 0
 
     def evaluate(key: str) -> dict:
-        return _pair(key, baseline_cases.get(key), candidate_cases.get(key), points)
+        return _pair(key, baseline_cases.get(key), candidate_cases.get(key), points, rules)
 
     if workers == 1:
         rows = list(map(evaluate, keys))

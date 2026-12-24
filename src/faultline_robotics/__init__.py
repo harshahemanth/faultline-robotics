@@ -6,6 +6,7 @@ from .reporting import save_report
 from .robosuite_recorder import RobosuiteRecorder
 from .scoring import MotionCheck, Outcome, Report, TaskReport, score
 from .trace import MotionLimit, Recorder, Scenario, Task, TaskRecorder, Trace, load, save
+from .upright import Upright, stays_upright
 
 __all__ = [
     "Context",
@@ -22,6 +23,7 @@ __all__ = [
     "TaskRecorder",
     "TaskReport",
     "Trace",
+    "Upright",
     "capture_isaac",
     "compare",
     "evaluate_mujoco",
@@ -29,4 +31,5 @@ __all__ = [
     "save",
     "save_report",
     "score",
+    "stays_upright",
 ]
