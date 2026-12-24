@@ -41,13 +41,15 @@ def main(argv=None) -> int:
         "route": "mujoco_pair.py",
         "drawer": "mujoco_drawer.py",
         "robosuite": "robosuite_reach.py",
+        "pickplace": "robosuite_pickplace.py",
     }
     init = commands.add_parser(
         "init",
         help="copy an editable MuJoCo comparison into the current directory",
         description="Copy an editable MuJoCo example without overwriting an existing file. "
-        "Choose route for placement, drawer for multiple protected objects, "
-        "or robosuite for a Panda reach in a native robosuite 1.4.0 environment.",
+        "Choose route for placement or drawer for multiple protected objects. "
+        "In robosuite 1.4.0, choose robosuite for a Panda reach or pickplace to "
+        "move a can while protecting three other objects.",
     )
     init.add_argument("--example", choices=tuple(examples), default="route")
     init.add_argument(
@@ -159,9 +161,12 @@ def main(argv=None) -> int:
                 print(f"Cannot write {args.path} ({error.strerror})", file=sys.stderr)
                 return 2
             print(f"Wrote {args.path}.")
-            if args.example == "robosuite":
+            if args.example in ("robosuite", "pickplace"):
                 print("Use an existing robosuite 1.4.0 environment. Tested with MuJoCo 3.3.7.")
-                print("Expect exit 1 when the low route moves the cube past its limit.")
+                if args.example == "robosuite":
+                    print("Expect exit 1 when the low route moves the cube past its limit.")
+                else:
+                    print("Expect a motion failure on the low transfer and a passing fix.")
             elif find_spec("mujoco") is None:
                 constraint = f"=={release}" if release != "source checkout" else ""
                 print(

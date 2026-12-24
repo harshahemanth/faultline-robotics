@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+- Copy an editable robosuite PickPlace test with `faultline-robotics init
+  --example pickplace`. Compare three paths from a settled start and
+  inspect which grocery moved when the Panda transferred the can.
+
 ## 0.1.0a3 · Record robosuite actions and catch regressions
 
 - Record each physics step in a native robosuite 1.4.0 control loop using

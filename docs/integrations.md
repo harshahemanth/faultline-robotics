@@ -76,6 +76,50 @@ Use one caller per environment. Vectorized environments, automatic resets
 and batched `mj_step` calls are outside this adapter's scope. For a
 different physics loop, [record each integration directly](#adapt-the-file-to-your-scene).
 
+### Place a can without disturbing the groceries
+
+The [PickPlace example](../src/faultline_robotics/robosuite_pickplace.py)
+is available from this checkout after 0.1.0a3. In an environment that
+already runs robosuite 1.4.0 and MuJoCo 3.3.7, install Faultline from
+the repository root with `python -m pip install .`. Then run these commands
+in a new working directory.
+
+```sh
+faultline-robotics init --example pickplace
+python robosuite_pickplace.py runs/pickplace
+```
+
+Open `runs/pickplace/index.html` and switch between **Low transfer** and
+**Higher transfer**. On the tested layout (seed 7), all three paths put
+the can in its bin. The shortcut moved the milk carton 95.7 mm, crossing
+its 10 mm limit at physics step 2,583. Raising the transfer by 45 mm
+kept the carton within 0.2 mm of its start. Try a different seed before
+drawing conclusions about other layouts.
+
+The script exits 0 when it reproduces both outcomes, 1 for an unexpected
+result and 2 for insufficient data or a setup error. To use the gate in
+CI, compare the recordings directly. The first command blocks the change
+with exit 1. The second accepts the fix with exit 0.
+
+```sh
+faultline-robotics compare runs/pickplace/baseline runs/pickplace/shortcut
+```
+
+```sh
+faultline-robotics compare runs/pickplace/shortcut runs/pickplace/adjusted
+```
+
+To adapt the example, edit `TASK` for the milk, bread and cereal limits.
+The custom `completed` check requires the can in bin 3 and the gripper
+more than 100 mm away for the final 50 samples. Change `completion_id`
+when you change that rule.
+
+Each route starts with a fresh Panda and 24 hold actions. The last seven
+observations span 300 ms. `still_enough` checks drift in all four objects,
+the arm and both fingers before accepting the start. Tune those tolerances
+for your scene. During the task, Faultline records the initial pose and
+all 25 physics steps per action, giving 6,626 samples for 265 actions.
+
 ## Use a different MuJoCo scene
 
 If you ran [Test your own policy](../README.md#test-your-own-policy), open
