@@ -1,10 +1,12 @@
-"""Offline checks for the dependency metadata and hosted robosuite jobs."""
+"""Offline checks for dependency metadata and hosted simulator jobs."""
 
+import sys
 import tomllib
 from pathlib import Path
 from types import SimpleNamespace
 from xml.etree import ElementTree
 
+import numpy as np
 import pytest
 from packaging.requirements import Requirement
 
@@ -99,18 +101,135 @@ def test_smoke_exercises_real_parquet_io(tmp_path, monkeypatch, compatibility):
     compatibility.check_roundtrip()
 
 
+@pytest.fixture
+def native(monkeypatch):
+    monkeypatch.syspath_prepend(str(ROOT / "scripts"))
+    import check_native
+
+    return check_native
+
+
+def test_simulator_matrix_has_a_guard_for_every_stack(native):
+    yaml = pytest.importorskip("yaml")
+    workflow = yaml.safe_load((ROOT / ".github/workflows/ci.yml").read_text())
+    job = workflow["jobs"]["simulator-native"]
+    entries = job["strategy"]["matrix"]["include"]
+    profiles = {row["suite"]: row for row in entries}
+    assert len(entries) == 4 and profiles.keys() == native.CASES.keys()
+    for row in entries:
+        assert all((ROOT / test).is_file() for test in row["tests"].split())
+    for version in ("1.4.0", "1.5.2"):
+        row = profiles[f"robosuite-{version}"]
+        assert row["extra"] == "sim" and "mujoco==3.3.7" in row["packages"].split()
+        assert "tests/test_pickplace.py" in row["tests"].split()
+    resolved = profiles["robosuite-1.5.2-resolved"]
+    assert resolved["control"] == "resolved" and resolved["extra"] == "sim"
+    assert resolved["packages"] == "robosuite==1.5.2"
+    assert profiles["metaworld-3.1.2"]["extra"] == "gymnasium"
+
+
+@pytest.mark.parametrize(
+    ("profile", "count"),
+    [
+        ("robosuite-1.4.0", 3),
+        ("robosuite-1.5.2", 5),
+        ("robosuite-1.5.2-resolved", 4),
+        ("metaworld-3.1.2", 6),
+    ],
+)
 @pytest.mark.parametrize("problem", ["missing", "skipped", "error", "failure"])
-def test_native_check_requires_all_three_reference_runs(tmp_path, compatibility, problem):
+def test_native_check_requires_every_run(tmp_path, native, profile, count, problem):
     suite = ElementTree.Element("testsuite")
-    for name in compatibility.NATIVE_CASES:
+    assert len(native.CASES[profile]) == count
+    for name in native.CASES[profile]:
         case = ElementTree.SubElement(suite, "testcase", name=name)
     report = tmp_path / "native.xml"
     ElementTree.ElementTree(suite).write(report)
-    compatibility.check_native(report)
+    native.check_native(profile, report)
     if problem == "missing":
         suite.remove(case)
     else:
         ElementTree.SubElement(case, problem)
     ElementTree.ElementTree(suite).write(report)
-    with pytest.raises(SystemExit, match="native cases|Native robosuite"):
-        compatibility.check_native(report)
+    with pytest.raises(SystemExit, match=problem):
+        native.check_native(profile, report)
+
+
+def test_panda_exception_requires_the_exact_upstream_hinge_mismatch(compatibility):
+    # The affected enum converts to 3 but reports inequality to NumPy's int32(3).
+    class Hinge:
+        def __int__(self):
+            return 3
+
+        def __eq__(self, other):
+            return False
+
+    joint = SimpleNamespace(mjJNT_HINGE=Hinge(), mjJNT_SLIDE=2)
+    simulator = SimpleNamespace(__version__="3.17.0", mjtJoint=joint)
+    origin = SimpleNamespace(
+        f_globals={"__name__": "robosuite.utils.binding_utils"},
+        f_code=SimpleNamespace(co_name="get_joint_qpos_addr"),
+        f_locals={"name": "robot0_joint1", "joint_type": np.int32(3)},
+    )
+    error = SimpleNamespace(__traceback__=SimpleNamespace(tb_next=None, tb_frame=origin))
+    assert compatibility.joint_lookup_mismatch(error, simulator)
+    simulator.__version__ = "3.3.7"
+    assert not compatibility.joint_lookup_mismatch(error, simulator)
+    simulator.__version__ = "3.17.0"
+    origin.f_locals["name"] = "other_joint"
+    assert not compatibility.joint_lookup_mismatch(error, simulator)
+    origin.f_locals["name"] = "robot0_joint1"
+    joint.mjJNT_HINGE = 3
+    assert not compatibility.joint_lookup_mismatch(error, simulator)
+
+
+def test_panda_probe_limits_the_exception_to_both_modes_of_the_resolved_job(
+    tmp_path, monkeypatch, compatibility
+):
+    modes = []
+    output = tmp_path / "output"
+    summary = tmp_path / "summary"
+
+    def make(scene, **kwargs):
+        modes.append(kwargs.get("lite_physics", True))
+        raise AssertionError("constructor failure")
+
+    monkeypatch.delitem(sys.modules, "faultline_robotics", raising=False)
+    simulator = SimpleNamespace(__version__="3.17.0")
+    monkeypatch.setitem(sys.modules, "mujoco", simulator)
+    monkeypatch.setitem(
+        sys.modules, "robosuite", SimpleNamespace(__version__="1.5.2", make=make)
+    )
+    monkeypatch.setenv("GITHUB_OUTPUT", str(output))
+    monkeypatch.setenv("GITHUB_STEP_SUMMARY", str(summary))
+    with pytest.raises(AssertionError, match="constructor failure"):
+        compatibility.panda("resolved")
+
+    monkeypatch.setattr(compatibility, "joint_lookup_mismatch", lambda *_: True)
+    simulator.__version__ = "3.3.7"
+    with pytest.raises(AssertionError, match="constructor failure"):
+        compatibility.panda("reference")
+    assert not output.exists() and not summary.exists()
+
+    simulator.__version__ = "3.17.0"
+    # A working classic loop combined with a broken default loop must fail CI.
+    data = SimpleNamespace(time=0.0)
+    classic = SimpleNamespace(
+        lite_physics=False,
+        reset=lambda: None,
+        step=lambda action: setattr(data, "time", 0.05),
+        action_dim=7,
+        sim=SimpleNamespace(data=data),
+        close=lambda: None,
+    )
+    suite = sys.modules["robosuite"]
+    suite.make = lambda *a, **kw: make(*a, **kw) if kw.get("lite_physics", True) else classic
+    with pytest.raises(SystemExit, match="mode-specific"):
+        compatibility.panda("resolved")
+    assert not output.exists() and not summary.exists()
+    suite.make = make
+    modes.clear()
+    compatibility.panda("resolved")
+    assert modes == [True, False]
+    assert output.read_text() == "upstream_blocked=true\n"
+    assert "No native recorder coverage" in summary.read_text()

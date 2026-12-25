@@ -44,10 +44,37 @@ jobs:
       - name: Check both installation orders in separate environments
         run: python scripts/check_robosuite_install.py "${{ matrix.installer }}"
 
-  robosuite-native:
-    name: Native robosuite 1.4.0 on MuJoCo 3.3.7
+  simulator-native:
+    name: ${{ matrix.name }}
     runs-on: ubuntu-latest
     timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: Native robosuite 1.4.0 on MuJoCo 3.3.7
+            suite: robosuite-1.4.0
+            extra: sim
+            # robosuite 1.4 imports termcolor without declaring it.
+            packages: robosuite==1.4.0 mujoco==3.3.7 numpy==2.3.5 numba==0.62.1 termcolor
+            tests: tests/test_robosuite_native.py tests/test_pickplace.py
+          - name: Native robosuite 1.5.2 on MuJoCo 3.3.7
+            suite: robosuite-1.5.2
+            control: reference
+            extra: sim
+            packages: robosuite==1.5.2 mujoco==3.3.7
+            tests: tests/test_robosuite_native.py tests/test_pickplace.py
+          - name: Compatibility diagnostic for robosuite 1.5.2 with unpinned MuJoCo
+            suite: robosuite-1.5.2-resolved
+            control: resolved
+            extra: sim
+            packages: robosuite==1.5.2
+            tests: tests/test_robosuite_native.py
+          - name: Native Meta-World 3.1.2 Reach
+            suite: metaworld-3.1.2
+            extra: gymnasium
+            packages: metaworld==3.1.2
+            tests: tests/test_metaworld_native.py
     env:
       MUJOCO_GL: glx
     steps:
@@ -57,17 +84,24 @@ jobs:
       - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6
         with:
           python-version: "3.11"
-      - name: Install the reference simulator and test dependencies
-        # robosuite 1.4 imports termcolor without declaring it.
+      - name: Install the simulator together with Faultline
         run: |
-          python -m pip install . "pytest>=8" "robosuite==1.4.0" "mujoco==3.3.7" \
-            "numpy==2.3.5" "numba==0.62.1" termcolor
+          python -m pip install ".[${{ matrix.extra }}]" "pytest>=8" ${{ matrix.packages }}
           python -m pip check
-      - name: Exercise the installed recorder with real Reach and PickPlace episodes
+          python -m pip list
+      - name: Initialize and step Panda in both modes before importing Faultline
+        id: panda
+        if: matrix.control
+        run: |
+          python -I scripts/check_robosuite_install.py panda "${{ matrix.control }}"
+          cd "$RUNNER_TEMP"
+          python -I "$GITHUB_WORKSPACE/scripts/check_robosuite_install.py" smoke
+      - name: Exercise the installed recorder and require every native case
+        if: matrix.control != 'resolved' || steps.panda.outputs.upstream_blocked != 'true'
         run: |
           python -I -m pytest -q -rs -o pythonpath= --junitxml="$RUNNER_TEMP/native.xml" \
-            tests/test_robosuite_native.py tests/test_pickplace.py
-          python -I scripts/check_robosuite_install.py native "$RUNNER_TEMP/native.xml"
+            ${{ matrix.tests }}
+          python -I scripts/check_native.py "${{ matrix.suite }}" "$RUNNER_TEMP/native.xml"
 
   tests:
     name: Python ${{ matrix.python }} on ${{ matrix.os }}

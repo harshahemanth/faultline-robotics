@@ -31,9 +31,19 @@ of the candidate wheel and its dependencies. Keep both pages and
 The [robosuite checks](scripts/check_robosuite_install.py) use Python 3.11.
 CI installs the wheel alongside robosuite 1.5.2 with pip and uv. It tries
 both installation orders in fresh environments, runs `pip check` and reads
-the demo recordings back from Parquet. The native job exercises the
-recorder with robosuite 1.4.0 and MuJoCo 3.3.7. It requires both Reach
-routes and the PickPlace regression to run without skips.
+the demo recordings back from Parquet.
+
+The [native checks](scripts/check_native.py) require both Reach routes
+and the PickPlace regression on robosuite 1.4.0 and 1.5.2 with MuJoCo
+3.3.7. The 1.5.2 job exercises both physics loops. A separate job runs
+Meta-World Reach with and without termination on success. Missing cases,
+skips, errors and failures all fail these jobs.
+
+The unpinned MuJoCo job is a compatibility diagnostic. It first creates
+and steps Panda without importing Faultline. If robosuite 1.5.2 hits the
+known MuJoCo 3.17.0 hinge lookup error in both modes, the job warns and
+records the coverage gap in its summary. A green diagnostic alone does
+not establish recorder support. All other errors fail the job.
 
 Mypy checks the package, including functions that still lack annotations.
 Add parameter and return types to functions in `trace.py`, `scoring.py`

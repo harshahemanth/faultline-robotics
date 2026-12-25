@@ -1,6 +1,7 @@
-"""CI checks for installing beside robosuite and running the native reference scenes."""
+"""Check robosuite installation order and standalone Panda compatibility in CI."""
 
 import argparse
+import os
 import subprocess
 import sys
 import tempfile
@@ -8,28 +9,93 @@ import tomllib
 import venv
 from importlib.metadata import version
 from pathlib import Path
-from xml.etree import ElementTree
 
 SCRIPT = Path(__file__).resolve()
 ROOT = SCRIPT.parents[1]
 ROBOSUITE = "1.5.2"
-NATIVE_CASES = {
-    "test_native_reach_preserves_observations_and_matches_direct_recording[high-PASS]",
-    "test_native_reach_preserves_observations_and_matches_direct_recording[low-FAIL]",
-    "test_native_pickplace_blocks_the_shortcut_and_accepts_a_fresh_fix",
-}
 
 
-def check_native(report: Path) -> None:
-    """A pytest run that silently skipped a missing simulator must fail this job."""
-    tree = ElementTree.parse(report)
-    missing = NATIVE_CASES - {case.get("name") for case in tree.iter("testcase")}
-    if missing:
-        raise SystemExit(f"Missing native cases: {sorted(missing)}")
-    for status in ("skipped", "error", "failure"):
-        if tree.find(f".//{status}") is not None:
-            raise SystemExit(f"Native robosuite suite reported {status}")
-    print("Both Reach routes and the PickPlace regression ran successfully.")
+def joint_lookup_mismatch(error: AssertionError, mj) -> bool:
+    """Identify one upstream 3.17.0 enum mismatch, never a recorder failure."""
+    import numpy as np
+
+    trace = error.__traceback__
+    if mj.__version__ != "3.17.0" or trace is None:
+        return False
+    while trace.tb_next:
+        trace = trace.tb_next
+    origin = trace.tb_frame
+    if (
+        origin.f_globals.get("__name__") != "robosuite.utils.binding_utils"
+        or origin.f_code.co_name != "get_joint_qpos_addr"
+        or origin.f_locals.get("name") != "robot0_joint1"
+    ):
+        return False
+    joint = origin.f_locals.get("joint_type")
+    hinge = mj.mjtJoint.mjJNT_HINGE
+    return (
+        isinstance(joint, np.int32)
+        and int(joint) == int(hinge)
+        and joint not in (hinge, mj.mjtJoint.mjJNT_SLIDE)
+    )
+
+
+def panda(control: str) -> None:
+    """Test construction, reset and a full control interval without Faultline."""
+    import mujoco as mj
+    import numpy as np
+    import robosuite
+
+    assert "faultline_robotics" not in sys.modules
+    assert robosuite.__version__ == ROBOSUITE
+    if control == "reference":
+        assert mj.__version__ == "3.3.7"
+    print(f"robosuite {ROBOSUITE}, MuJoCo {mj.__version__}, NumPy {np.__version__}", flush=True)
+    blocked = []
+    for mode, options in (("default", {}), ("classic", {"lite_physics": False})):
+        try:
+            env = robosuite.make(
+                "Lift",
+                robots="Panda",
+                control_freq=20,
+                initialization_noise=None,
+                hard_reset=False,
+                has_renderer=False,
+                has_offscreen_renderer=False,
+                use_camera_obs=False,
+                seed=7,
+                **options,
+            )
+        except AssertionError as error:
+            if control != "resolved" or not joint_lookup_mismatch(error, mj):
+                raise
+            blocked.append(mode)
+            continue
+        try:
+            assert env.lite_physics is (mode == "default")
+            env.reset()
+            start = env.sim.data.time
+            env.step(np.zeros(env.action_dim))
+            np.testing.assert_allclose(env.sim.data.time - start, 0.05, rtol=0, atol=1e-10)
+            print(f"Panda Lift {mode} initialized, reset and advanced 50 ms.")
+        finally:
+            env.close()
+    assert "faultline_robotics" not in sys.modules
+    if blocked:
+        if len(blocked) != 2:
+            raise SystemExit(f"Unexpected mode-specific Panda failure: {blocked}")
+        message = (
+            "robosuite 1.5.2 failed to construct Panda in both modes on MuJoCo 3.17.0 "
+            "before importing Faultline (hinge lookup in get_joint_qpos_addr). "
+            "No native recorder coverage for this combination. See the MuJoCo 3.3.7 job."
+        )
+        if "GITHUB_OUTPUT" not in os.environ:
+            raise SystemExit(message)
+        print(f"::warning::{message}")
+        with Path(os.environ["GITHUB_STEP_SUMMARY"]).open("a") as summary:
+            print(f"**Upstream incompatibility** — {message}", file=summary)
+        with Path(os.environ["GITHUB_OUTPUT"]).open("a") as output:
+            print("upstream_blocked=true", file=output)
 
 
 def smoke() -> None:
@@ -93,12 +159,12 @@ def check_installs(installer: str) -> None:
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     commands = parser.add_subparsers(dest="command", required=True)
-    commands.add_parser("native").add_argument("report", type=Path)
+    commands.add_parser("panda").add_argument("control", choices=("reference", "resolved"))
     for name in ("pip", "uv", "smoke"):
         commands.add_parser(name)
     args = parser.parse_args()
-    if args.command == "native":
-        check_native(args.report)
+    if args.command == "panda":
+        panda(args.control)
     elif args.command == "smoke":
         smoke()
     else:
