@@ -24,6 +24,27 @@
   }
   const mm = v => v == null ? "—" : (v > 0 && v < .01 ? "<0.01" : v.toFixed(2)) + " mm";
   const time = v => v == null ? "—" : v.toFixed(3) + " s";
+  const radians = value => value == null ? "—" :
+    (value > 0 && value < .001 ? "<0.001" : value.toFixed(3)) + " rad";
+  const angular = {scale:1, format:radians, unit:"rad", units:"radians"};
+  const motionMetrics = {
+    displacement_m: {title:"Displacement", scale:1000, format:mm, unit:"mm", units:"millimeters"},
+    rotation_rad: {title:"Rotation", ...angular},
+    tilt_rad: {title:"Tilt", ...angular}
+  };
+  function metricFor(check, before) {
+    const metric = motionMetrics[check.rule];
+    if (check.rule !== "tilt_rad") return metric;
+    const limit = check.limit;
+    const crossings = [check.value, check.first_observed?.value, before?.first_observed?.value]
+      .filter(value => value > limit);
+    if (limit >= .001 && crossings.every(value => radians(value) !== radians(limit))) return metric;
+    // Keep the first crossing visibly above the limit even for tiny angles.
+    let digits = 6;
+    while (digits < 17 && crossings.some(value => value.toPrecision(digits) === limit.toPrecision(digits))) digits++;
+    const format = value => value == null ? "—" : Number(value.toPrecision(digits)) + " rad";
+    return {...metric, format};
+  }
 
   function render(data) {
     report = data;
@@ -139,7 +160,7 @@
         const grouped = new Map();
         for (const item of changes) {
           if (!grouped.has(item.body)) grouped.set(item.body,[]);
-          grouped.get(item.body).push(item.rule === "rotation_rad" ? "rotation" : "displacement");
+          grouped.get(item.body).push(motionMetrics[item.rule].title.toLowerCase());
         }
         const affected = Array.from(grouped, ([body, rules]) => body + " (" + rules.join(" and ") + ")");
         if (affected.length) messages.push(verb + " · " + affected.join(", ") + ".");
@@ -149,10 +170,10 @@
     const event = b.first_observed || a.first_observed;
     if (event) {
       const who = b.first_observed ? "candidate" : "baseline";
-      const limit = event.rule === "displacement_m" ? mm(event.limit * 1000) : event.limit.toFixed(3) + " rad";
-      const motion = event.rule === "displacement_m" ? "displacement" : "rotation";
-      const value = motion === "rotation" ? " (" + event.value.toFixed(3) + " rad)" : "";
-      messages.push("The " + who + " exceeded the " + limit + " " + motion + " limit for " +
+      const {title, scale, format, unit} = metricFor(event);
+      const limit = format(scale * event.limit);
+      const value = unit === "rad" ? " (" + format(event.value) + ")" : "";
+      messages.push("The " + who + " exceeded the " + limit + " " + title.toLowerCase() + " limit for " +
         event.body + " at step " + event.step + value + ".");
     } else {
       messages.push("Both stayed within the movement limits.");
@@ -241,9 +262,6 @@
     box.append(table,info);
   }
 
-  const radians = value => value == null ? "—" :
-    (value > 0 && value < .001 ? "<0.001" : value.toFixed(3)) + " rad";
-
   function showChecks(box, row) {
     const {baseline:a, candidate:b} = row;
     const key = check => JSON.stringify([check.body, check.rule]);
@@ -275,15 +293,20 @@
       selectedRule.set(row,key(check));
       for (const [id,button] of buttons) button.setAttribute("aria-pressed",String(id === key(check)));
       const before = previous.get(key(check));
-      const rotation = check.rule === "rotation_rad";
-      const scale = rotation ? 1 : 1000;
-      const format = rotation ? radians : mm;
-      title.textContent = check.body + " · " + (rotation ? "Rotation" : "Displacement");
+      const metric = metricFor(check,before);
+      const {scale, format} = metric;
+      title.textContent = check.body + " · " + metric.title;
       const first = check.first_observed || before.first_observed;
       const who = check.first_observed ? "Candidate" : "Baseline";
-      reading.textContent = "Limit " + format(scale * check.limit) + (first ?
+      reading.textContent = "Limit " + format(scale * check.limit) + (!first ? " · Both within limit" :
+        first.step === 0 ? " · " + who + " exceeded the limit at step 0 (initial pose)" :
         " · " + who + " crossed at step " + first.step + " (" +
-        time(first.step * (check.first_observed ? b : a).dt) + ")" : " · Both within limit");
+        time(first.step * (check.first_observed ? b : a).dt) + ")");
+      if (check.rule === "tilt_rad" && check.local_up) {
+        if (first) reading.textContent += " · Measured " + format(first.value);
+        const axis = check.local_up.map(v => Number(v.toPrecision(4))).join(", ");
+        reading.textContent += " · Local up (" + axis + ") against world +Z";
+      }
       if (check.curve && before.curve) {
         const series = (run,item) => ({
           dt:run.dt, samples:run.samples, limit:scale * item.limit, peak:scale * item.peak,
@@ -291,7 +314,7 @@
           first_observed:item.first_observed && {step:item.first_observed.step,
             seconds:item.first_observed.step * run.dt}
         });
-        plot(graph,series(a,before),series(b,check),false,rotation);
+        plot(graph,series(a,before),series(b,check),false,metric);
       } else {
         graph.replaceChildren(el("p","sub","Compare this individual pair for a step plot."));
       }
@@ -301,8 +324,8 @@
       const line = el("tr");
       const name = el("th");
       const button = el("button");
-      const rotation = check.rule === "rotation_rad";
-      const label = rotation ? "rotation" : "displacement";
+      const {title, scale, format} = metricFor(check,before);
+      const label = title.toLowerCase();
       button.append(el("strong","",check.body),el("span","sub",label));
       button.setAttribute("aria-label","Plot " + check.body + " " + label);
       button.onclick = () => select(check);
@@ -311,7 +334,7 @@
       line.append(name);
       for (const item of [before,check]) {
         const cell = el("td",tag(item.outcome));
-        cell.append(el("span","",rotation ? radians(item.peak) : mm(item.peak * 1000)),
+        cell.append(el("span","",format(item.peak == null ? null : scale * item.peak)),
           el("small","",item.outcome === "PASS" ? "Pass" : "Fail"));
         line.append(cell);
       }
@@ -321,15 +344,14 @@
     select(checks.find(check => key(check) === selectedRule.get(row)) || checks[0]);
   }
 
-  function plot(box,a,b,taskView,rotation=false) {
+  function plot(box,a,b,taskView,metric=motionMetrics.displacement_m) {
     const width = Math.max(235, box.clientWidth);
     const height = width < 480 ? 174 : 196;
     const end = Math.max((a.samples - 1) * a.dt, (b.samples - 1) * b.dt, b.dt);
     const limit = b.limit ?? b.limit_mm;
-    const format = rotation ? radians : mm;
-    const unit = rotation ? "rad" : "mm";
+    const {title, format, unit, units} = metric;
     const max = (taskView ? Math.max(a.task.peak_rise_mm,b.task.peak_rise_mm,1) :
-      Math.max(limit, a.peak ?? a.peak_mm, b.peak ?? b.peak_mm, .001)) * 1.16;
+      Math.max(limit, a.peak ?? a.peak_mm, b.peak ?? b.peak_mm, title === "Tilt" ? 0 : .001)) * 1.16;
     const curve = run => taskView ? run.lift : run.movement;
     const x = t => 49 + (width - 70) * t / end;
     const y = m => height - 29 - (height - 46) * m / max;
@@ -345,7 +367,7 @@
     svg.setAttribute("class","chart");
     svg.setAttribute("role","img");
     svg.setAttribute("aria-label",taskView ? "Lift above the starting height in millimeters over time in seconds." :
-      (rotation ? "Rotation in radians" : "Displacement in millimeters") +
+      title + " in " + units +
       " over time in seconds. The limit is " + format(limit) + ".");
     const text = (tx, ty, s, anchor, color) => add("text", {x:tx, y:ty, fill:color || "currentColor", "text-anchor":anchor || "middle"},s);
     const line = (x1,y1,x2,y2,stroke,dash="none") => add("line",{x1,y1,x2,y2,stroke,"stroke-dasharray":dash});
@@ -362,8 +384,9 @@
     const event = b.first_observed || a.first_observed;
     if (!taskView) {
       line(x(0),y(limit),x(end),y(limit),"#dbad63","5 4");
+      const threshold = title === "Tilt" ? format(limit) : +limit.toPrecision(4)+" " + unit;
       const right = event && event.seconds < end / 2;
-      text(right ? x(end)-5 : x(0)+5,y(limit)-7,+limit.toPrecision(4)+" " + unit + " limit",
+      text(right ? x(end)-5 : x(0)+5,y(limit)-7,threshold + " limit",
         right ? "end" : "start","#efc47a");
     }
     for (const [run,color] of [[a, "#90baff"], [b, "#ff8155"]]) {

@@ -67,7 +67,22 @@ must be true for all of the planned final `hold_steps`. A false sample
 there proves failure. A missing signal anywhere prevents a pass. Each
 motion check uses every physics step. A gap blocks a pass, and existing
 observed violations survive interruption. The first event follows physics
-step order, then sorted body names, then displacement before rotation.
+step order, then sorted body names, then displacement before orientation.
+
+For [upright rescoring](tasks.md#allow-spin-and-catch-tilt), the unit
+`wxyz` quaternion maps the signed local up axis into world coordinates.
+Tilt is the angle of that vector to world +Z, from 0 to π radians. A
+step-zero failure has `control: null` because no action has run. The
+limit is inclusive. Tilt comparisons allow eight float64 machine epsilons
+of absolute roundoff in radians when rotating the axis. No samples are
+averaged. Invalid orientations block a pass, but a later valid orientation
+can still prove that a body tilted too far.
+
+Rescoring leaves the saved manifest unchanged. The comparison includes the
+`tilt_rad` rule, normalized `local_up` vector and limit. These rules
+contribute to the scene identity along with the original task. A
+different original task still blocks pairing. This option requires
+v2 or v3 Task recordings with each named body present.
 
 ## Placement format v1
 

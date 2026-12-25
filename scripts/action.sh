@@ -12,6 +12,16 @@ elif [[ "$INSTALL" != false ]]; then
   exit 2
 fi
 args=(compare --gate "$RULE" --min-pairs "$MINIMUM" --out "$work/report")
+# Keep each body and limit as separate arguments. Split on the final space
+# so a body name can contain spaces. The CLI validates the name and limit.
+while IFS= read -r line; do
+  if [[ -z "$line" ]]; then continue; fi
+  if [[ "$line" != *" "* ]]; then
+    echo "upright expects BODY MAX_TILT_RAD on each line" >&2
+    exit 2
+  fi
+  args+=(--upright "${line% *}" "${line##* }")
+done <<< "${UPRIGHT:-}"
 if [[ -n "$CLIP" ]]; then
   args+=(--clip "$CLIP")
 fi

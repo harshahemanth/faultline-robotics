@@ -2,6 +2,15 @@
 
 ## Unreleased
 
+- Capture every physics step in a standard Gymnasium MuJoCo environment
+  with `GymnasiumRecorder`. Try `faultline-robotics init --example gymnasium`
+  to see a button cross its limit and return between observations.
+- Accept an early success when the environment reports it explicitly and
+  the recording proves the final hold. Fixed-length tasks keep their
+  original format. A cut-off recording still cannot pass.
+- Allow a protected object to spin while limiting its tilt. Apply
+  `stays_upright` or `--upright BODY MAX_TILT_RAD` to v2 or v3 Task
+  recordings. Inspect the first crossing and the tilt plot in the report.
 - Copy an editable robosuite PickPlace test with `faultline-robotics init
   --example pickplace`. Compare three paths from a settled start and
   inspect which grocery moved when the Panda transferred the can.

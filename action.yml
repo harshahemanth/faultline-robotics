@@ -19,6 +19,11 @@ inputs:
   min-pairs:
     description: Minimum number of matched cases
     default: "1"
+  upright:
+    description: >-
+      For v2 or v3 Task recordings, replace rotation with tilt from local +Z to
+      world +Z. Enter one body name and limit in radians per line, e.g. bottle 0.2
+    default: ""
   clip:
     description: Optional MP4 to embed in the portable report
     default: ""
@@ -49,6 +54,7 @@ runs:
         CANDIDATE: ${{ inputs.candidate }}
         RULE: ${{ inputs.gate }}
         MINIMUM: ${{ inputs.min-pairs }}
+        UPRIGHT: ${{ inputs.upright }}
         CLIP: ${{ inputs.clip }}
         INSTALL: ${{ inputs.install }}
       run: bash "$GITHUB_ACTION_PATH/scripts/action.sh"

@@ -144,11 +144,15 @@ jobs:
               let evidence = 'Example ' + counts.side + ' violation at step ' + counts.step +
                 ' (' + counts.seconds.toFixed(4) + ' s).'
               // Only format known metrics and numbers from the scoring job.
-              if (['displacement_m','rotation_rad'].includes(counts.rule) &&
+              if (['displacement_m','rotation_rad','tilt_rad'].includes(counts.rule) &&
                   [counts.value,counts.limit].every(x => Number.isFinite(x) && x >= 0)) {
                 const distance = counts.rule === 'displacement_m'
-                const format = x => distance ? (1000*x).toFixed(3) + ' mm' : x.toFixed(4) + ' rad'
-                evidence += (distance ? ' Displacement ' : ' Rotation ') + format(counts.value) +
+                const precise = counts.rule === 'tilt_rad' && (counts.limit < 0.0001 ||
+                  counts.value.toFixed(4) === counts.limit.toFixed(4))
+                const format = x => distance ? (1000*x).toFixed(3) + ' mm' :
+                  (precise ? String(x) : x.toFixed(4)) + ' rad'
+                const label = distance ? ' Displacement ' : counts.rule === 'tilt_rad' ? ' Tilt ' : ' Rotation '
+                evidence += label + format(counts.value) +
                   ' (limit ' + format(counts.limit) + ').'
               }
               lines.push(evidence)

@@ -17,6 +17,7 @@ from .trace import (
     load,
     save,
 )
+from .upright import Upright, stays_upright
 
 __all__ = [
     "Context",
@@ -35,6 +36,7 @@ __all__ = [
     "TaskRecorder",
     "TaskReport",
     "Trace",
+    "Upright",
     "capture_isaac",
     "compare",
     "evaluate_mujoco",
@@ -42,4 +44,5 @@ __all__ = [
     "save",
     "save_report",
     "score",
+    "stays_upright",
 ]

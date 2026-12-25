@@ -1,6 +1,7 @@
 """Run the action's real shell step and exercise PR comments without a GitHub token."""
 
 import json
+import math
 import os
 import re
 import shutil
@@ -10,7 +11,7 @@ from pathlib import Path
 
 import pytest
 
-from faultline_robotics import compare
+from faultline_robotics import Context, MotionLimit, Task, TaskRecorder, compare
 from faultline_robotics.reporting import markdown
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -38,15 +39,7 @@ def test_pinned_actions_and_permissions():
     assert "checkout" not in comment["steps"][0]["uses"]
 
 
-@pytest.mark.parametrize(
-    ("before", "after", "minimum", "expected", "code"),
-    [
-        ("A", "B", 2, "PASS", "0"),
-        ("B", "A", 2, "FAIL", "1"),
-        ("A", "B", 3, "INSUFFICIENT_DATA", "2"),
-    ],
-)
-def test_bash_score_step(tmp_path, before, after, minimum, expected, code):
+def run_score_step(tmp_path, before, after, *, minimum=1, clip="", upright=""):
     if not shutil.which("bash"):
         pytest.skip("Bash runner required")
     # The composite action invokes an isolated, installed package.
@@ -66,14 +59,35 @@ def test_bash_score_step(tmp_path, before, after, minimum, expected, code):
         GITHUB_OUTPUT=str(out),
         GITHUB_ACTION_PATH=str(ROOT),
         PATH=str(Path(sys.executable).parent) + os.pathsep + os.environ["PATH"],
-        BASELINE="examples/libero/3.3.7/" + before,
-        CANDIDATE="examples/libero/3.3.7/" + after,
+        BASELINE=str(before),
+        CANDIDATE=str(after),
         MINIMUM=str(minimum),
         RULE="all",
-        CLIP="docs/measurements/libero-reset-03-337.mp4",
+        CLIP=clip,
+        UPRIGHT=upright,
     )
     subprocess.run(["bash", "scripts/action.sh"], cwd=ROOT, check=True, env=env)
     outputs = dict(line.split("=", 1) for line in out.read_text().splitlines())
+    return outputs, summary.read_text()
+
+
+@pytest.mark.parametrize(
+    ("before", "after", "minimum", "expected", "code"),
+    [
+        ("A", "B", 2, "PASS", "0"),
+        ("B", "A", 2, "FAIL", "1"),
+        ("A", "B", 3, "INSUFFICIENT_DATA", "2"),
+    ],
+)
+def test_bash_score_step(tmp_path, before, after, minimum, expected, code):
+    recordings = Path("examples/libero/3.3.7")
+    outputs, summary = run_score_step(
+        tmp_path,
+        recordings / before,
+        recordings / after,
+        minimum=minimum,
+        clip="docs/measurements/libero-reset-03-337.mp4",
+    )
     assert outputs["verdict"] == expected
     assert outputs["status"] == code
     counts = json.loads(outputs["counts"])
@@ -82,8 +96,33 @@ def test_bash_score_step(tmp_path, before, after, minimum, expected, code):
     assert counts["limit"] == 0.01
     if expected == "FAIL" and shutil.which("node"):
         assert_preview(counts)
-    assert expected in summary.read_text()
+    assert expected in summary
     assert (Path(outputs["report"]) / "index.html").stat().st_size > 600000
+
+
+def test_action_applies_each_requested_upright_rule(tmp_path):
+    names = ("milk carton", "bottle")
+    task = Task(steps=3, completion_id="placed", protected=tuple(map(MotionLimit, names)))
+    for route in ("spin", "tip"):
+        recorder = TaskRecorder(task, source="fixture", settled=True)
+        for step in range(3):
+            yaw = (0, 0, 0, 1) if step == 1 else (1, 0, 0, 0)
+            poses = {body: ((0, 0, 0), yaw) for body in names}
+            if route == "tip" and step == 1:
+                poses["bottle"] = ((0, 0, 0), (math.cos(0.25), math.sin(0.25), 0, 0))
+            recorder.capture(step, completed=True, poses=poses)
+        Context("fixture", "1", "cpu", "scene", "start", 0, route).save(
+            recorder.finish(), tmp_path / route
+        )
+    outputs, summary = run_score_step(
+        tmp_path, tmp_path / "spin", tmp_path / "tip", upright="milk carton 0.1\nbottle 0.2\n"
+    )
+    counts = json.loads(outputs["counts"])
+    assert (outputs["status"], outputs["verdict"]) == ("1", "FAIL")
+    assert counts["baseline_constraint_passed"] == counts["regressed"] == 1
+    assert (counts["side"], counts["rule"], counts["step"]) == ("candidate", "tilt_rad", 1)
+    assert "milk carton (0.1 rad)" in summary and "bottle (0.2 rad)" in summary
+    assert "Tilt 0.5000 rad (limit 0.2000 rad)" in mock_comment(counts, exists=False)
 
 
 def mock_comment(counts, *, exists):
@@ -153,6 +192,8 @@ def test_documented_regression_uses_the_recorded_evidence():
     ("rule", "value", "expected"),
     [
         ("rotation_rad", 0.25, "Rotation 0.2500 rad (limit 0.2000 rad)"),
+        ("tilt_rad", 0.25, "Tilt 0.2500 rad (limit 0.2000 rad)"),
+        ("tilt_rad", 0.200000001, "Tilt 0.200000001 rad (limit 0.2 rad)"),
         ("@untrusted", 1.0, None),
         ("displacement_m", "@untrusted", None),
     ],

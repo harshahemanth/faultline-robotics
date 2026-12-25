@@ -61,6 +61,19 @@ the following step. To try it, run a workflow from your own checkout with
 The Action uses the same gates as the CLI. Keep `gate: all` to block every
 candidate failure. The warning above also applies to `gate: regressions`.
 
+For [v2 or v3 Task recordings](tasks.md#allow-spin-and-catch-tilt), the
+development Action after 0.1.0a3 accepts an optional `upright` input.
+It replaces the named bodies' full rotation checks with tilt limits
+from local +Z to world +Z. Give one body and limit in radians per line.
+Both recordings must contain each body. Omit this input for LIBERO.
+
+```yaml
+with:
+  baseline: runs/bottle/spin
+  candidate: runs/bottle/tip
+  upright: "bottle 0.2"
+```
+
 For a separate project with access to the action, replace `./` with
 `<owner>/<repository>@<reviewed-full-commit-sha>` using the owner and
 repository from your copy of Faultline. Supply your own
