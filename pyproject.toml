@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "faultline-robotics"
-version = "0.1.0a4"
+version = "0.1.0a5"
 description = "Behavioral regression tests for robot policies"
 readme = "PYPI.md"
 requires-python = ">=3.11"

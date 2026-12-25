@@ -15,7 +15,7 @@ The API may change during the alpha.
 ```sh
 python3 -m venv .venv
 source .venv/bin/activate
-python -m pip install faultline-robotics==0.1.0a4
+python -m pip install faultline-robotics==0.1.0a5
 faultline-robotics demo
 ```
 
@@ -70,7 +70,7 @@ to capture each physics step inside a single standard `MujocoEnv`.
 Try the editable button example in your quickstart environment.
 
 ```sh
-python -m pip install 'faultline-robotics[gymnasium]==0.1.0a4'
+python -m pip install 'faultline-robotics[gymnasium]==0.1.0a5'
 faultline-robotics init --example gymnasium
 python gymnasium_buttons.py runs/gymnasium
 ```
@@ -81,6 +81,9 @@ only 0.57 mm of movement is visible. Open `runs/gymnasium/report/index.html`.
 The two policies [finish early](https://github.com/harshahemanth/faultline-robotics/blob/main/docs/integrations.md#when-success-ends-an-episode)
 at different steps. Each needs an explicit success signal and a complete
 recording through the final action.
+For [Meta-World Reach](https://github.com/harshahemanth/faultline-robotics/blob/main/docs/integrations.md#meta-world-reach),
+set `terminate_on_success=True` on the environment and `early_success_key="success"`
+on the task. The recorder accepts `1.0` when the environment terminates.
 
 ### Standalone MuJoCo
 
@@ -89,7 +92,7 @@ Continue in the same environment. The `sim` extra installs MuJoCo.
 loop to `mujoco_pair.py` in the current directory.
 
 ```sh
-python -m pip install 'faultline-robotics[sim]==0.1.0a4'
+python -m pip install 'faultline-robotics[sim]==0.1.0a5'
 faultline-robotics init
 python mujoco_pair.py runs/route
 ```
@@ -110,11 +113,14 @@ change the XML, body names, goal, controller, settling and release checks.
 Start both policies from the same state and record every physics step.
 Use a new output path for each comparison.
 
-In an existing native robosuite 1.4.0 environment, run
-`faultline-robotics init --example robosuite` to copy the Panda example.
+### robosuite
+
+Use robosuite 1.4.0 or 1.5.2 with MuJoCo 3.3.7. Run
+`faultline-robotics init --example robosuite` to copy the Panda reach.
 The [robosuite recorder](https://github.com/harshahemanth/faultline-robotics/blob/main/docs/integrations.md#robosuite)
-captures each physics step inside a control action. For a task with three
-protected objects, use `faultline-robotics init --example pickplace`.
+captures each integration in both the default split loop and the classic
+loop. For a task with three protected objects, use
+`faultline-robotics init --example pickplace`.
 
 The [CI guide](https://github.com/harshahemanth/faultline-robotics/blob/main/docs/ci.md)
 covers the default gate, which blocks any candidate failure. The
@@ -128,7 +134,7 @@ must stay open at least 150 mm for the final 50 ms. The milk and the
 glass have separate displacement and rotation limits.
 
 ```sh
-python -m pip install 'faultline-robotics[sim]==0.1.0a4'
+python -m pip install 'faultline-robotics[sim]==0.1.0a5'
 faultline-robotics demo drawer
 ```
 
@@ -148,7 +154,7 @@ Install the `server` extra, then use `serve` to start the
 for the recordings from the quickstart.
 
 ```sh
-python -m pip install 'faultline-robotics[server]==0.1.0a4'
+python -m pip install 'faultline-robotics[server]==0.1.0a5'
 faultline-robotics serve --root faultline-demo
 ```
 

@@ -184,6 +184,10 @@ def quickstart_commands() -> tuple[str, str, str, str]:
         f"python -m pip install '{DIST}[gymnasium]=={VERSION}'\n"
         f"{DIST} init --example gymnasium\npython gymnasium_buttons.py runs/gymnasium"
     )
+    reach_install = f"python -m pip install '{DIST}[gymnasium]=={VERSION}' 'metaworld==3.1.2'"
+    panda_install = (
+        f"python -m pip install '{DIST}[sim]=={VERSION}' 'robosuite==1.5.2' 'mujoco==3.3.7'"
+    )
     checks = tuple(
         f"{DIST} compare {baseline} {candidate} --out {output}"
         for baseline, candidate, output, _, _ in COMPARISONS
@@ -192,7 +196,10 @@ def quickstart_commands() -> tuple[str, str, str, str]:
         ("README.md", (demo, gymnasium, route, drawer, *checks)),
         ("PYPI.md", (demo, gymnasium, route, dashboard, drawer, *checks)),
         ("docs/tasks.md", (drawer,)),
-        ("docs/integrations.md", (route, panda, pickplace, gymnasium)),
+        (
+            "docs/integrations.md",
+            (route, panda, pickplace, gymnasium, reach_install, panda_install),
+        ),
     ):
         page = (ROOT / filename).read_text(encoding="utf-8")
         for block in blocks:

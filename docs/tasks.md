@@ -11,13 +11,20 @@ If your environment stops immediately on success, configure
 Otherwise, record the entire planned horizon, including every integration
 inside each control action.
 
+For [Meta-World Reach v3](../tests/test_metaworld_native.py), set
+`terminate_on_success=True` when creating the environment and
+`early_success_key="success"` in your `Task`. On a terminal step the
+recorder treats the floating-point value `1.0` in `info["success"]`
+as true. Breaking the loop yourself at that value leaves a short
+recording inconclusive. Keep your separate `completed(data)` check boolean.
+
 ## Try the drawer
 
 Use an empty directory and a Python 3.11+ virtual environment. The
 `sim` extra includes MuJoCo.
 
 ```sh
-python -m pip install 'faultline-robotics[sim]==0.1.0a4'
+python -m pip install 'faultline-robotics[sim]==0.1.0a5'
 faultline-robotics demo drawer
 ```
 
@@ -85,7 +92,7 @@ in your simulator. Never call `mj_step` inside the callback.
 ## Record from another simulator
 
 This short, synthetic example needs only the base package
-(`python -m pip install faultline-robotics==0.1.0a4`). Replace the loop
+(`python -m pip install faultline-robotics==0.1.0a5`). Replace the loop
 with real physics readings in your application.
 
 ```python
@@ -144,7 +151,7 @@ The [MuJoCo example](../examples/upright.py) lives in the repository.
 Run it from the repository root with the `sim` extra installed.
 
 ```sh
-python -m pip install 'faultline-robotics[sim]==0.1.0a4'
+python -m pip install 'faultline-robotics[sim]==0.1.0a5'
 python examples/upright.py runs/bottle
 ```
 

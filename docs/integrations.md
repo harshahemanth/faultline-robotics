@@ -13,7 +13,8 @@ holds an action over several physics steps, choose the recorder for its loop.
 | Environment | Start here |
 | --- | --- |
 | Gymnasium with the standard MuJoCo loop | [GymnasiumRecorder](#gymnasium-with-mujoco) |
-| Native robosuite 1.4.0 | [RobosuiteRecorder](#robosuite) |
+| Meta-World Reach v3 | [Terminal success](#meta-world-reach) |
+| Native robosuite 1.4.0 or 1.5.2 | [RobosuiteRecorder](#robosuite) |
 | Your own MuJoCo step loop | [MujocoRecorder](#adapt-the-file-to-your-scene) |
 | Custom Gymnasium environment | [Explicit substep callback](#gymnasium-with-physics-substeps) |
 
@@ -26,7 +27,7 @@ original observation, reward, termination flags and info.
 Start in an empty directory with a Python 3.11+ virtual environment.
 
 ```sh
-python -m pip install 'faultline-robotics[gymnasium]==0.1.0a4'
+python -m pip install 'faultline-robotics[gymnasium]==0.1.0a5'
 faultline-robotics init --example gymnasium
 python gymnasium_buttons.py runs/gymnasium
 ```
@@ -66,7 +67,7 @@ not refreshed on this copy.
 Use one caller and one recorder per episode. The adapter splits a single
 standard `MujocoEnv` batch, leaves the last step and postprocessing to
 Gymnasium and restores the instance method even on exceptions. We tested
-Gymnasium 0.29.1 and 1.2.3. Environments with a custom simulation method,
+Gymnasium 0.29.1, 1.2.3 and 1.4.0. Environments with a custom simulation method,
 action repetition, vectorization or automatic resets need a different
 [capture point](#where-to-record). Don't reconstruct a missing substep
 from two observations.
@@ -89,12 +90,14 @@ task = Task(
 )
 ```
 
-An early end needs a true `terminated` flag, a false `truncated` flag
-and a true boolean in the configured info field. Native robosuite uses
-`done` and honors `info["TimeLimit.truncated"]`. Use this option only
-when the environment distinguishes terminal success from timeouts.
-A reward, a time limit, a missing flag or an interrupted recording cannot
-shorten the check.
+An early end needs `terminated=True`, `truncated=False` and a positive
+success signal in the configured info field. Only that field accepts
+Python or NumPy floating-point scalars exactly equal to `1.0` or `0.0`
+as well as booleans. Zero means false. An integer, string, array or any
+other float leaves success unknown. The environment flags must remain
+booleans. Native robosuite uses `done` and honors `info["TimeLimit.truncated"]`.
+Use this option only when the environment distinguishes terminal success
+from timeouts.
 
 Faultline then checks every physics sample through the final action.
 The separate completion signal must hold for the full final window.
@@ -113,20 +116,44 @@ faultline-robotics compare runs/gymnasium/candidate runs/gymnasium/baseline
 The last command shows the inverse comparison passing. To test an actual
 fix, rerun the changed policy from the same start.
 
+### Meta-World Reach
+
+Meta-World 3.1.2 reports success as a float. To end an episode at the
+first successful reach, enable termination when creating the environment.
+Use a separate environment from robosuite because these examples use
+different MuJoCo versions.
+
+```sh
+python -m pip install 'faultline-robotics[gymnasium]==0.1.0a5' 'metaworld==3.1.2'
+```
+
+```python
+import metaworld
+
+env = metaworld.make_mt_envs("reach-v3", seed=7, terminate_on_success=True)
+```
+
+Set `early_success_key="success"` on your `Task`. Keep the
+`completed(data)` callback boolean. Our [working example](../tests/test_metaworld_native.py)
+checks whether the midpoint between the fingers is within 50 mm of the
+goal at each physics step. With the default continuing task, breaking
+the loop at `info["success"] == 1.0` leaves the recording inconclusive.
+
 ## robosuite
 
-Use `RobosuiteRecorder` in an existing native robosuite 1.4.0 environment.
-We tested a single headless Panda with MuJoCo 3.3.7. Faultline does not
-install robosuite.
+Use `RobosuiteRecorder` in a native environment. We tested a headless
+Panda on robosuite 1.4.0 and 1.5.2 with MuJoCo 3.3.7. To try the
+examples from scratch, start in a fresh Python 3.11 virtual environment.
 
-**Installing alongside robosuite 1.5.2.** Use Python 3.11 or 3.12 in a
-dedicated environment. This version of robosuite pulls in Mink 0.0.5,
-which requires NumPy 1.x. PyArrow 26 and 27 need NumPy 2 at import time.
-Faultline therefore selects PyArrow 16 through 25 on these two Python
-versions, even if you already use NumPy 2. On Python 3.13 and newer,
-Faultline requires NumPy 2.1 or later and leaves PyArrow uncapped.
-The 1.5 default physics loop uses separate `step1` and `step2` calls.
-The recorder currently needs a `sim.step` call for each integration.
+```sh
+python -m pip install 'faultline-robotics[sim]==0.1.0a5' 'robosuite==1.5.2' 'mujoco==3.3.7'
+```
+
+robosuite 1.5.2 pulls in Mink 0.0.5, which requires NumPy 1.x. Use
+Python 3.11 or 3.12 for that combination. Faultline keeps PyArrow
+below 26 on those Python versions. If Panda setup fails in
+`get_joint_qpos_addr` on MuJoCo 3.17.0, try the versions above.
+We reproduced that failure before importing Faultline.
 
 Keep your reset, settle check, controller and stopping conditions. Given a
 [Task](tasks.md) and a function `completed(data)`, change five lines in your
@@ -149,36 +176,43 @@ evaluation loop. Faultline captures the initial state at construction.
 
 Set `steps=1 + actions * control_interval` when constructing the
 task. At 20 Hz with 2 ms physics steps this means 25 integrations per
-action. The recorder observes each `sim.step` during the call and restores
-the original method before returning, including on exceptions. The
-callback gets a separate MuJoCo state with current body positions and
-orientations. Read `qpos`, `qvel` or `data.body(name)` there. Contacts,
-sensor readings and forces are not refreshed on this copy. For a placement
+action. The recorder observes each completed `sim.step2()` in the default
+1.5.2 loop and each `sim.step()` in the classic loop. It restores the
+original method even on exceptions. The callback gets a separate MuJoCo
+state with current body positions and orientations. Read `qpos`, `qvel`
+or `data.body(name)` there. Contacts, sensor readings and forces are
+not refreshed on this copy. For a placement
 `Scenario`, supply `released` in place of `completed`.
+
+Keep the same robosuite version and physics mode for both policies.
+The recording context tracks MuJoCo and the start, but does not identify
+robosuite's mode. If a wrapper prevents recording `step2`, create a new
+environment with `lite_physics=False` and record **both** policies again.
+Faultline never switches the mode for you.
 
 ### Try a Panda reach
 
-In an environment that already runs robosuite 1.4.0, copy the
+In an environment that already runs robosuite 1.4.0 or 1.5.2, copy the
 [editable example](../src/faultline_robotics/robosuite_reach.py) to the
 current directory.
 
 ```sh
-python -m pip install faultline-robotics==0.1.0a4
+python -m pip install faultline-robotics==0.1.0a5
 faultline-robotics init --example robosuite
 python robosuite_reach.py runs/robosuite
 ```
 
 **Expect exit 1.** Open `runs/robosuite/report/index.html`. Both routes finish
 within 10 mm of the point 130 mm above the cube's starting position. The
-low route pushes the cube past its 10 mm limit at step 1,072 on the tested
-build. The example uses the Lift scene with a custom reach task. It does
-not score the native lift reward.
+low route pushes the cube past its 10 mm limit. On our runs with seed 7
+it crossed at step 1,072 on 1.4.0 and 1,065 on 1.5.2. The example uses
+the Lift scene with a custom reach task, independent of the native reward.
 
 The two runs recreate the controller and scene with the same seed.
 Reusing an environment can leave a different initial state even when the
 objects appear identical. Save before resetting, then create a fresh
 recorder for each run. By default, early `done` preserves the planned
-horizon. If your task reports a separate boolean success flag, see
+horizon. If your task reports a separate success signal, see
 [early termination](#when-success-ends-an-episode). A skipped integration, unexpected
 control interval or simulator error interrupts the recording. Reset
 and record again after correcting the problem.
@@ -190,21 +224,27 @@ different physics loop, [record each integration directly](#adapt-the-file-to-yo
 ### Place a can without disturbing the groceries
 
 Run the [PickPlace example](../src/faultline_robotics/robosuite_pickplace.py)
-in an environment that already runs robosuite 1.4.0 and MuJoCo 3.3.7.
+in an environment that runs robosuite 1.4.0 or 1.5.2 with MuJoCo 3.3.7.
 Start in a new working directory.
 
 ```sh
-python -m pip install faultline-robotics==0.1.0a4
+python -m pip install faultline-robotics==0.1.0a5
 faultline-robotics init --example pickplace
 python robosuite_pickplace.py runs/pickplace
 ```
 
 Open `runs/pickplace/index.html` and switch between **Low transfer** and
-**Higher transfer**. On the tested layout (seed 7), all three paths put
-the can in its bin. The shortcut moved the milk carton 95.7 mm, crossing
-its 10 mm limit at physics step 2,583. Raising the transfer by 45 mm
-kept the carton within 0.2 mm of its start. Try a different seed before
-drawing conclusions about other layouts.
+**Higher transfer**. All three paths put the can in its bin. The two
+versions generate different layouts, so we selected one seed per version
+that puts the milk carton in the shortcut's path.
+
+| robosuite | Seed | Peak carton movement on shortcut | First step over 10 mm |
+| --- | ---: | ---: | ---: |
+| 1.4.0 | 7 | 95.7 mm | 2,583 |
+| 1.5.2 | 720 | 101.0 mm | 2,533 |
+
+Raising the transfer by 45 mm kept the carton within 0.2 mm of its
+start on both layouts. Use additional starts to evaluate your own policy.
 
 The script exits 0 when it reproduces both outcomes, 1 for an unexpected
 result and 2 for insufficient data or a setup error. To use the gate in
@@ -237,7 +277,7 @@ If you ran [Test your own policy](../README.md#test-your-own-policy), open
 use an empty directory in your activated Python 3.11+ environment.
 
 ```sh
-python -m pip install 'faultline-robotics[sim]==0.1.0a4'
+python -m pip install 'faultline-robotics[sim]==0.1.0a5'
 faultline-robotics init
 python mujoco_pair.py runs/route
 ```
@@ -337,7 +377,7 @@ you need in `observe` without advancing time.
 ## Run a batch of fresh tabletop trials
 
 ```sh
-python -m pip install 'faultline-robotics[sim]==0.1.0a4'
+python -m pip install 'faultline-robotics[sim]==0.1.0a5'
 faultline-robotics sweep bump clean runs/batch --trials 10 --seed 0
 ```
 

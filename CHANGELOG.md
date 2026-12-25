@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.1.0a5 · Record robosuite 1.5 and recognize Meta-World success
+
+- Capture all physics steps in robosuite 1.5.2 with its default split
+  loop. The classic loop and robosuite 1.4.0 still work. Both Panda
+  examples use MuJoCo 3.3.7. Copy one with
+  `faultline-robotics init --example robosuite` or
+  `faultline-robotics init --example pickplace`.
+- Accept exact floating-point `0.0` and `1.0` in the configured terminal
+  success field. Meta-World Reach can now finish early when it reports
+  `info["success"] == 1.0` and terminates. A manual stop, timeout or
+  incomplete recording still cannot pass. The trace format is unchanged.
+
 ## 0.1.0a4 · Catch motion between Gymnasium observations
 
 - Keep PyArrow below 26 on Python 3.11 and 3.12 to support environments
