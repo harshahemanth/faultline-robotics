@@ -12,6 +12,7 @@ import pyarrow.parquet as pq
 
 SCHEMA = "faultline.trace/1"
 TASK_SCHEMA = "faultline.trace/2"
+TERMINAL_SCHEMA = "faultline.trace/3"
 TARGET_XYZ = ("target_x", "target_y", "target_z")
 NEIGHBOR_XYZ = ("neighbor_x", "neighbor_y", "neighbor_z")
 NEIGHBOR_WXYZ = ("neighbor_qw", "neighbor_qx", "neighbor_qy", "neighbor_qz")
@@ -71,6 +72,7 @@ class Task:
     dt: float = 0.002
     control_interval: int = 20
     hold_steps: int = 1
+    early_success_key: str | None = None
 
     def __post_init__(self) -> None:
         _name(self.completion_id)
@@ -79,6 +81,10 @@ class Task:
                 raise ValueError("Step counts must be positive integers")
         if self.steps <= self.hold_steps:
             raise ValueError("Need a baseline plus a complete hold window")
+        if self.early_success_key is not None:
+            _name(self.early_success_key)
+            if (self.steps - 1) % self.control_interval:
+                raise ValueError("A terminal task must end on a control boundary")
         if type(self.dt) not in (int, float) or not math.isfinite(self.dt) or self.dt <= 0:
             raise ValueError("Expected a positive finite timestep")
         object.__setattr__(self, "dt", float(self.dt))
@@ -141,16 +147,53 @@ class Scenario:
             raise ValueError("Expected distinct body names")
 
 
+def scenario_spec(scenario: Task | Scenario) -> dict:
+    """Keep the original v1/v2 manifests and comparison identities stable."""
+    spec = asdict(scenario)
+    if isinstance(scenario, Task) and scenario.early_success_key is None:
+        del spec["early_success_key"]
+    return spec
+
+
+@dataclass(frozen=True)
+class EpisodeEnd:
+    """Native transition evidence, independent of the per-step completion check."""
+
+    step: int
+    terminated: bool
+    truncated: bool
+    success: bool | None
+
+    def __post_init__(self) -> None:
+        if type(self.step) is not int or self.step < 1:
+            raise ValueError("Expected a positive terminal physics step")
+        if type(self.terminated) is not bool or type(self.truncated) is not bool:
+            raise ValueError("Episode end flags must be boolean")
+        if not (self.terminated or self.truncated):
+            raise ValueError("Expected a terminal or truncated transition")
+        if self.success is not None and type(self.success) is not bool:
+            raise ValueError("Expected a boolean success flag or null")
+
+
 @dataclass(frozen=True)
 class Trace:
     scenario: Scenario | Task
     samples: pa.Table
     settled: bool
     source: str
+    end: EpisodeEnd | None = None
 
     def __post_init__(self) -> None:
         if type(self.settled) is not bool or not isinstance(self.source, str):
             raise ValueError("Invalid trace metadata")
+        if self.end is not None and (
+            not isinstance(self.end, EpisodeEnd)
+            or not isinstance(self.scenario, Task)
+            or self.scenario.early_success_key is None
+            or self.end.step >= self.scenario.steps
+            or self.end.step % self.scenario.control_interval
+        ):
+            raise ValueError("Episode end must match a terminal task control boundary")
         schema = self.scenario.schema if isinstance(self.scenario, Task) else TABLE
         if not self.samples.schema.equals(schema):
             raise ValueError("Incompatible states.parquet schema")
@@ -191,9 +234,9 @@ class TaskRecorder:
             values.extend(_coords(wxyz, 4))
         self._rows.append((step, None if completed is None else bool(completed), *values))
 
-    def finish(self) -> Trace:
+    def finish(self, *, end: EpisodeEnd | None = None) -> Trace:
         return _finish(
-            self.scenario, self._rows, self.scenario.schema, self.settled, self.source
+            self.scenario, self._rows, self.scenario.schema, self.settled, self.source, end
         )
 
 
@@ -203,11 +246,12 @@ def _finish(
     schema: pa.Schema,
     settled: bool,
     source: str,
+    end: EpisodeEnd | None = None,
 ) -> Trace:
     arrays = [
         pa.array([row[i] for row in rows], type=field.type) for i, field in enumerate(schema)
     ]
-    return Trace(scenario, pa.Table.from_arrays(arrays, schema=schema), settled, source)
+    return Trace(scenario, pa.Table.from_arrays(arrays, schema=schema), settled, source, end)
 
 
 class Recorder:
@@ -253,8 +297,11 @@ def save(trace: Trace, path: Path) -> None:
         "schema": TASK_SCHEMA if isinstance(trace.scenario, Task) else SCHEMA,
         "source": trace.source,
         "settled": trace.settled,
-        "scenario": asdict(trace.scenario),
+        "scenario": scenario_spec(trace.scenario),
     }
+    if isinstance(trace.scenario, Task) and trace.scenario.early_success_key is not None:
+        meta["schema"] = TERMINAL_SCHEMA
+        meta["end"] = asdict(trace.end) if trace.end else None
     pq.write_table(trace.samples, path / "states.parquet", compression="zstd")
     (path / "manifest.json").write_text(json.dumps(meta, indent=2, allow_nan=False) + "\n")
 
@@ -262,13 +309,32 @@ def save(trace: Trace, path: Path) -> None:
 def load(path: Path) -> Trace:
     path = Path(path)
     meta = json.loads((path / "manifest.json").read_text())
-    if not isinstance(meta, dict) or meta.get("schema") not in (SCHEMA, TASK_SCHEMA):
+    if not isinstance(meta, dict) or meta.get("schema") not in (
+        SCHEMA,
+        TASK_SCHEMA,
+        TERMINAL_SCHEMA,
+    ):
         raise ValueError("Unsupported trace schema")
-    spec = meta["scenario"]
-    multi = meta["schema"] == TASK_SCHEMA
-    expected = fields(Task) if multi else fields(Scenario)
-    if not isinstance(spec, dict) or set(spec) != {f.name for f in expected}:
+    spec = meta.get("scenario")
+    multi = meta["schema"] != SCHEMA
+    terminal = meta["schema"] == TERMINAL_SCHEMA
+    expected = {f.name for f in fields(Task if multi else Scenario)}
+    if not terminal:
+        expected.discard("early_success_key")
+    if not isinstance(spec, dict) or set(spec) != expected:
         raise ValueError("Missing or unrecognized scenario fields")
+    end = None
+    if terminal:
+        if "end" not in meta or spec["early_success_key"] is None:
+            raise ValueError("Missing terminal task metadata")
+        if meta["end"] is not None:
+            if not isinstance(meta["end"], dict) or set(meta["end"]) != {
+                f.name for f in fields(EpisodeEnd)
+            }:
+                raise ValueError("Invalid episode end fields")
+            end = EpisodeEnd(**meta["end"])
+    elif "end" in meta:
+        raise ValueError("Episode end requires a terminal task")
     scenario: Scenario | Task
     if multi:
         limits = spec["protected"]
@@ -294,4 +360,4 @@ def load(path: Path) -> Trace:
             # Some producers mark complete columns required. Widen nullability
             # without casting any of the original Arrow types or values.
             samples = pa.Table.from_arrays(samples.columns, names=schema.names)
-    return Trace(scenario, samples, meta["settled"], meta["source"])
+    return Trace(scenario, samples, meta["settled"], meta["source"], end)

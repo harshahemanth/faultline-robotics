@@ -5,10 +5,21 @@ from .integration import Context, LeRobotPolicy, MujocoRecorder, capture_isaac, 
 from .reporting import save_report
 from .robosuite_recorder import RobosuiteRecorder
 from .scoring import MotionCheck, Outcome, Report, TaskReport, score
-from .trace import MotionLimit, Recorder, Scenario, Task, TaskRecorder, Trace, load, save
+from .trace import (
+    EpisodeEnd,
+    MotionLimit,
+    Recorder,
+    Scenario,
+    Task,
+    TaskRecorder,
+    Trace,
+    load,
+    save,
+)
 
 __all__ = [
     "Context",
+    "EpisodeEnd",
     "LeRobotPolicy",
     "MotionCheck",
     "MotionLimit",

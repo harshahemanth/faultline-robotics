@@ -152,6 +152,33 @@ def test_early_done_stops_episode_and_retains_expected_length(tmp_path):
     assert env.ticks == 1 and "step" not in vars(env.sim)
 
 
+@pytest.mark.parametrize(
+    "info,expected",
+    [
+        ({"placed": True}, "PASS"),
+        ({"placed": np.bool_(True)}, "PASS"),
+        ({"placed": False}, "INSUFFICIENT_DATA"),
+        ({"placed": True, "TimeLimit.truncated": True}, "INSUFFICIENT_DATA"),
+        ({"placed": "true"}, "INSUFFICIENT_DATA"),
+        ({}, "INSUFFICIENT_DATA"),
+    ],
+)
+def test_done_can_end_a_task_only_with_the_configured_success_flag(tmp_path, info, expected):
+    class Placing(Env):
+        def step(self, action):
+            obs, reward, done, _ = super().step(action)
+            return obs, reward, done, info
+
+    task = replace(TASK, early_success_key="placed", hold_steps=5)
+    env = Placing(horizon=1)
+    recorder = start(env, task=task)
+    assert recorder.step(np.zeros(25))[-1] is info
+    assert recorder.save(tmp_path / "short").verdict == expected
+    trace = load(tmp_path / "short")
+    assert trace.scenario == task and trace.end.step == 25
+    assert trace.end.truncated == info.get("TimeLimit.truncated", False)
+
+
 @pytest.mark.parametrize("calls", [0, 24, 26, 50])
 def test_skipped_or_extra_calls_block_saving_even_at_full_length(tmp_path, calls):
     env = Env(calls=calls)

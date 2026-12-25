@@ -228,6 +228,7 @@ def main(argv=None) -> int:
             else:
                 regression.record(args.case, args.path)
         report: Report
+        terminal = {}
         if (args.path / "libero.json").is_file():
             if (args.path / "manifest.json").exists():
                 raise ValueError("Cannot mix tabletop and LIBERO manifests")
@@ -247,6 +248,18 @@ def main(argv=None) -> int:
             else:
                 neighbor = trace.scenario.neighbor
             counts = f"{len(trace.samples)}/{trace.scenario.steps} physics samples"
+            if isinstance(trace.scenario, Task) and trace.scenario.early_success_key:
+                terminal = {
+                    "planned_samples": trace.scenario.steps,
+                    "early_success_key": trace.scenario.early_success_key,
+                    "end": asdict(trace.end) if trace.end else None,
+                }
+                if trace.end:
+                    reason = "truncated" if trace.end.truncated else "terminated"
+                    counts += (
+                        f"  |  {reason} at step {trace.end.step}, "
+                        f"{trace.scenario.early_success_key}={trace.end.success}"
+                    )
     except ImportError as error:
         extra = {"serve": "server", "sweep": "sim", "demo": "sim"}.get(
             args.command, args.command
@@ -271,7 +284,7 @@ def main(argv=None) -> int:
     if getattr(args, "json", False):
         print(
             json.dumps(
-                {"source": source, "verdict": report.verdict, **asdict(report)},
+                {"source": source, "verdict": report.verdict, **asdict(report), **terminal},
                 allow_nan=False,
             )
         )

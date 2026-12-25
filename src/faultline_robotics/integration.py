@@ -13,7 +13,7 @@ from typing import TYPE_CHECKING
 import numpy as np
 
 from .scoring import Report, score
-from .trace import Recorder, Scenario, Task, TaskRecorder, save
+from .trace import EpisodeEnd, Recorder, Scenario, Task, TaskRecorder, save
 
 if TYPE_CHECKING:
     import mujoco as mj
@@ -203,9 +203,23 @@ class MujocoRecorder:
             capture_pose(self._model, self._data, self._recorder, step, released=self._released)
         return True
 
-    def save(self, output: str | Path) -> Report:
+    def save(self, output: str | Path, *, end: EpisodeEnd | None = None) -> Report:
         """Write samples, rules and comparison context to a new directory and score them."""
-        trace = self._recorder.finish()
+        if end is None:
+            trace = self._recorder.finish()
+        else:
+            from .sim import _valid
+
+            if not isinstance(self._recorder, TaskRecorder) or not isinstance(end, EpisodeEnd):
+                raise ValueError("Only a Task can supply an EpisodeEnd")
+            expected = self._start + end.step * self._recorder.scenario.dt
+            if (
+                not self._active
+                or not _valid(self._data)
+                or not np.isclose(self._data.time, expected, rtol=0, atol=1e-9)
+            ):
+                raise ValueError("Cannot confirm termination after an interrupted recording")
+            trace = self._recorder.finish(end=end)
         self._context.save(trace, output)
         return score(trace)
 

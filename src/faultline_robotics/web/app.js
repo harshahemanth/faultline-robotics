@@ -124,6 +124,12 @@
     } else {
       messages.push("Neither run completed the task.");
     }
+    if (a.planned_samples && b.planned_samples &&
+        (a.samples < a.planned_samples || b.samples < b.planned_samples)) {
+      messages.push("The baseline ended at step " + (a.samples - 1) + " and the candidate at step " +
+        (b.samples - 1) + ". Both could finish early within the " + (a.planned_samples - 1) +
+        "-step budget.");
+    }
     if (b.completion_failed_step != null) {
       messages.push("The candidate's completion signal was false at step " + b.completion_failed_step + " in the final hold window.");
     }
@@ -353,15 +359,17 @@
       const t = end * i / ticks;
       text(x(t),height-7, +t.toPrecision(3) + "s");
     }
+    const event = b.first_observed || a.first_observed;
     if (!taskView) {
       line(x(0),y(limit),x(end),y(limit),"#dbad63","5 4");
-      text(x(0)+5,y(limit)-7,+limit.toPrecision(4)+" " + unit + " limit","start","#efc47a");
+      const right = event && event.seconds < end / 2;
+      text(right ? x(end)-5 : x(0)+5,y(limit)-7,+limit.toPrecision(4)+" " + unit + " limit",
+        right ? "end" : "start","#efc47a");
     }
     for (const [run,color] of [[a, "#90baff"], [b, "#ff8155"]]) {
       const points = curve(run).map(([s,m]) => x(s * run.dt)+","+y(m)).join(" ");
       add("polyline",{points,stroke:color,"stroke-width":2.3,fill:"none","stroke-linejoin":"round"});
     }
-    const event = b.first_observed || a.first_observed;
     if (event) {
       const color = b.first_observed ? "#ff8155" : "#90baff";
       const run = b.first_observed ? b : a;

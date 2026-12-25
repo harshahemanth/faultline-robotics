@@ -77,15 +77,46 @@ def score(trace: Trace) -> Report:
         return report_type(unknown, unknown, ("invalid physics clock",))
 
     issues = []
-    complete = len(samples) == scenario.steps
-    if not complete:
+    expected = scenario.steps
+    end = trace.end
+    if end is not None:
+        if end.step != steps[-1]:
+            issues.append("terminal step does not match the last physics sample")
+        elif end.step < expected - 1:
+            if end.truncated:
+                issues.append("episode truncated before the planned horizon")
+            elif end.success is not True:
+                issues.append("early termination without confirmed success")
+            elif end.step < scenario.hold_steps:
+                issues.append("too few physics steps for the terminal hold window")
+            else:
+                # EpisodeEnd requires a termination or truncation. Only an
+                # explicit success can move the window to this action boundary.
+                expected = end.step + 1
+    complete = len(samples) == expected and not issues
+    if len(samples) != expected:
         issues.append("missing physics steps")
+        if len(steps) == 1 and scenario.control_interval > 1:
+            issues.append(
+                "only the baseline was captured. Check the physics timestep and "
+                "capture inside env.step()"
+            )
+        elif (
+            len(steps) >= 2
+            and scenario.control_interval > 1
+            and np.all(np.diff(steps) == scenario.control_interval)
+        ):
+            issues.append(
+                f"one sample per {scenario.control_interval} physics steps. "
+                "Use GymnasiumRecorder or RobosuiteRecorder for supported environments"
+            )
+        elif steps[-1] < expected - 1 and end is None:
+            issues.append(f"recording ended at step {steps[-1]} of {expected - 1}")
 
     def coordinates(columns: tuple[str, ...]) -> np.ndarray:
         return np.column_stack([samples[name].to_numpy() for name in columns])
 
-    # A truncated trace must not shift the planned hold window earlier.
-    window = steps >= scenario.steps - scenario.hold_steps
+    window = steps >= expected - scenario.hold_steps
     if isinstance(scenario, Task):
         signals = samples["completed"]
         if signals.null_count:

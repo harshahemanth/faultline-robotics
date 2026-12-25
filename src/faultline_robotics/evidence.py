@@ -13,7 +13,7 @@ import pyarrow.parquet as pq
 
 from . import libero
 from .scoring import Outcome, Report, TaskReport, motion_series, score
-from .trace import NEIGHBOR_XYZ, Task, load
+from .trace import NEIGHBOR_XYZ, EpisodeEnd, Task, load, scenario_spec
 
 DATA_FILES = (
     "manifest.json",
@@ -86,6 +86,8 @@ class Evidence:
     lift_mm: np.ndarray | None = None
     poses: pa.Table | None = None
     completion_id: str | None = None
+    terminal_task: Task | None = None
+    end: EpisodeEnd | None = None
 
     @property
     def complete(self) -> bool:
@@ -145,6 +147,10 @@ class Evidence:
         if isinstance(report, TaskReport):
             data["completion_id"] = self.completion_id
             data["completion_failed_step"] = report.completion_failed_step
+            if self.terminal_task is not None:
+                data["planned_samples"] = self.terminal_task.steps
+                data["early_success_key"] = self.terminal_task.early_success_key
+                data["end"] = asdict(self.end) if self.end else None
         if isinstance(report, TaskReport | libero.LiberoReport) and report.checks:
             checks = []
             for check in report.checks:
@@ -265,7 +271,7 @@ def _libero_identity(path, rows):
 
 
 def _trace_identity(path, trace):
-    scenario = asdict(trace.scenario)
+    scenario = scenario_spec(trace.scenario)
     initial = _initial(trace.samples)
     if isinstance(trace.scenario, Task) and (path / "start.json").exists():
         raise ValueError("A task recording needs context.json, not a tabletop start")
@@ -374,4 +380,8 @@ def inspect_episode(path: str | Path, *, identify: bool = False) -> Evidence:
         scenario.control_interval,
         poses=trace.samples if isinstance(scenario, Task) else None,
         completion_id=scenario.completion_id if isinstance(scenario, Task) else None,
+        terminal_task=scenario
+        if isinstance(scenario, Task) and scenario.early_success_key
+        else None,
+        end=trace.end,
     )
