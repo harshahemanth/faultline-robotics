@@ -23,10 +23,16 @@ separately. Earlier readers reject this format.
 ```
 
 This is the `end` object for the shorter run in the buttons example.
-Use `end: null` when there was no terminal transition. A missing or
-nonboolean info value becomes `success: null`. The observed terminal step
-must be a positive control boundary matching the last sample. The maximum
-step is `steps - 1`. At the full budget, the fixed-length rules apply.
+Use `end: null` when there was no terminal transition. The observed
+terminal step must be a positive control boundary matching the last
+sample. The maximum step is `steps - 1`. At the full budget, the
+fixed-length rules apply.
+
+The Gymnasium and robosuite adapters read only the `info` key named by
+`early_success_key`. They accept Python or NumPy booleans and convert
+exact floating scalars `1.0` and `0.0` to `true` and `false`. A missing
+key, integer, array, string or any other value becomes `success: null`.
+Termination and truncation flags still require booleans.
 
 Only an explicit, successful termination without truncation can move the
 final hold window earlier. The baseline does not count toward the hold.
@@ -40,11 +46,10 @@ the native flags and planned sample count. No later poses are generated.
 The environment supplies the terminal evidence. Offline scoring can
 check its consistency but cannot reconstruct how the environment produced it.
 
-The Gymnasium and robosuite adapters collect this evidence automatically.
 If you own the loop, supply a real `EpisodeEnd(step, terminated, truncated, success)`
 to `TaskRecorder.finish(end=...)` or `MujocoRecorder.save(output, end=...)`.
-For `success` read the configured boolean from the terminal info mapping.
-Use `None` for a missing value. Never infer it from the reward.
+Pass `success` as a Python boolean or `None` after applying the same
+conversion to the configured terminal info field. Never infer it from the reward.
 
 ## Task format v2
 

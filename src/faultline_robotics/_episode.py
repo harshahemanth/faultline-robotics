@@ -22,6 +22,15 @@ def flag(value: object, name: str) -> bool:
     return bool(value)
 
 
+def _terminal_success(value: object) -> bool | None:
+    """Accept Meta-World's exact floating success bit only in the configured info field."""
+    if isinstance(value, bool | np.bool_):
+        return bool(value)
+    if isinstance(value, float | np.floating) and value in (0.0, 1.0):
+        return bool(value)
+    return None
+
+
 class PhysicsEpisode:
     """Observe integrations on a scratch state without changing live observables."""
 
@@ -135,8 +144,7 @@ class PhysicsEpisode:
             raise RuntimeError("Automatic resets are unsupported. Save before resetting.")
         self._ended = terminated or truncated
         if self._ended and self._success_key and self._recorder.settled:
-            signal = info.get(self._success_key)
-            success = bool(signal) if isinstance(signal, bool | np.bool_) else None
+            success = _terminal_success(info.get(self._success_key))
             self._end = EpisodeEnd(self._step, terminated, truncated, success)
         self._failed = False
         self._check_episode()

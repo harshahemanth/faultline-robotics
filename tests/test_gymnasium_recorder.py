@@ -15,6 +15,7 @@ from faultline_robotics import (
     compare,
     gymnasium_buttons,
     load,
+    save,
     score,
 )
 from faultline_robotics.cli import main
@@ -116,7 +117,10 @@ def test_ten_steps_match_manual_physics_and_detect_a_hidden_bump(tmp_path):
 def test_editable_example_and_gate_both_directions(tmp_path, capsys):
     copy = tmp_path / "scene.py"
     assert main(["init", "--example", "gymnasium", str(copy)]) == 0
-    assert copy.read_bytes() == Path(gymnasium_buttons.__file__).read_bytes()
+    template = (
+        Path(__file__).resolve().parents[1] / "src/faultline_robotics/gymnasium_buttons.py"
+    )
+    assert copy.read_bytes() == template.read_bytes()
     assert main(["init", "--example", "gymnasium", str(copy)]) == 2
     root = tmp_path / "both"
     assert gymnasium_buttons.run(root) == 1
@@ -136,34 +140,131 @@ def test_editable_example_and_gate_both_directions(tmp_path, capsys):
         gymnasium_buttons.run(root)
 
 
+class Transition(gym.Wrapper):
+    """Keep the real button physics and vary just the native ending evidence."""
+
+    def __init__(self, info, *, terminated=True, truncated=False):
+        super().__init__(make_env())
+        self.ending = terminated, truncated, info
+
+    def step(self, action):
+        obs, reward, *_ = self.env.step(action)
+        self.last = obs, reward, *self.ending
+        return self.last
+
+
+@pytest.mark.parametrize(
+    "signal,recorded",
+    [
+        (True, True),
+        (False, False),
+        (np.bool_(True), True),
+        (np.bool_(False), False),
+        (1.0, True),
+        (0.0, False),
+        (np.float32(1), True),
+        (np.float64(0), False),
+        (np.nextafter(1.0, 0.0), None),
+        (0.5, None),
+        (np.nan, None),
+        (np.inf, None),
+        (1, None),
+        (np.int64(0), None),
+        ("False", None),
+        ("1.0", None),
+        (np.array(1.0), None),
+        (np.array([1.0]), None),
+        (None, None),
+    ],
+)
+def test_only_boolean_and_exact_binary_float_success_signals_are_recorded(
+    tmp_path, signal, recorded
+):
+    with Transition({"is_success": signal}) as env:
+        recorder = start(env)
+        assert recorder.step(ACT) is env.last
+        assert env.last[-1]["is_success"] is signal
+        report = recorder.save(tmp_path / "case")
+    trace = load(tmp_path / "case")
+    assert trace.end.success is recorded
+    assert score(trace) == report
+    assert report.verdict == ("PASS" if recorded is True else "INSUFFICIENT_DATA")
+
+
 @pytest.mark.parametrize(
     "terminated,truncated,info,expected",
     [
-        (True, False, {"is_success": True}, "PASS"),
         (np.bool_(True), False, {"is_success": np.bool_(True)}, "PASS"),
         (True, True, {"is_success": True}, "INSUFFICIENT_DATA"),
-        (False, True, {"is_success": True}, "INSUFFICIENT_DATA"),
-        (False, False, {"is_success": True}, "INSUFFICIENT_DATA"),
-        (True, False, {"is_success": False}, "INSUFFICIENT_DATA"),
-        (True, False, {"is_success": "False"}, "INSUFFICIENT_DATA"),
-        (True, False, {"is_success": 1}, "INSUFFICIENT_DATA"),
+        (False, True, {"is_success": 1.0}, "INSUFFICIENT_DATA"),
+        (False, False, {"is_success": 1.0}, "INSUFFICIENT_DATA"),
+        (True, False, {"is_success": 1.0, "TimeLimit.truncated": True}, "INSUFFICIENT_DATA"),
+        (True, False, {"success": 1.0}, "INSUFFICIENT_DATA"),
         (True, False, {}, "INSUFFICIENT_DATA"),
     ],
 )
 def test_only_an_explicit_terminal_success_can_end_early(
     tmp_path, terminated, truncated, info, expected
 ):
-    class Transition(gym.Wrapper):
-        def step(self, action):
-            obs, reward, *_ = self.env.step(action)
-            self.last = obs, reward, terminated, truncated, info
-            return self.last
-
-    with Transition(make_env()) as env:
+    with Transition(info, terminated=terminated, truncated=truncated) as env:
         recorder = start(env)
-        assert recorder.step(ACT) is env.last
-        assert recorder.save(tmp_path / "case").verdict == expected
-    assert score(load(tmp_path / "case")).verdict == expected
+        recorder.step(ACT)
+        report = recorder.save(tmp_path / "case")
+    assert score(load(tmp_path / "case")) == report
+    assert report.verdict == expected
+
+
+@pytest.mark.parametrize(
+    "terminated,truncated,info,error",
+    [
+        (1.0, False, {}, "boolean terminated"),
+        (True, np.float32(0), {}, "boolean truncated"),
+        (True, False, {"TimeLimit.truncated": 0.0}, "boolean TimeLimit"),
+        (True, False, {"final_observation": np.zeros(2)}, "Automatic resets"),
+    ],
+)
+def test_float_success_does_not_allow_malformed_flags_or_resets(
+    tmp_path, terminated, truncated, info, error
+):
+    with Transition(
+        {"is_success": 1.0, **info}, terminated=terminated, truncated=truncated
+    ) as env:
+        recorder = start(env)
+        with pytest.raises(RuntimeError, match=error):
+            recorder.step(ACT)
+        with pytest.raises(RuntimeError, match="interrupted"):
+            recorder.save(tmp_path / "invalid")
+
+
+def test_float_success_still_requires_a_complete_hold(tmp_path):
+    with Transition({"is_success": 1.0}) as env:
+        recorder = start(env, replace(TASK, hold_steps=11))
+        recorder.step(ACT)
+        short = recorder.save(tmp_path / "short")
+        assert short == score(load(tmp_path / "short"))
+        assert short.verdict == "INSUFFICIENT_DATA"
+        assert "too few physics steps for the terminal hold window" in short.issues
+
+
+def test_float_success_cannot_fill_a_physics_gap(tmp_path):
+    with Transition({"is_success": 1.0}) as env:
+        recorder = start(env)
+        recorder.step(ACT)
+        assert recorder.save(tmp_path / "complete").verdict == "PASS"
+    trace = load(tmp_path / "complete")
+    gap = replace(trace, samples=trace.samples.take([0, *range(2, len(trace.samples))]))
+    save(gap, tmp_path / "gap")
+    assert score(load(tmp_path / "gap")).verdict == "INSUFFICIENT_DATA"
+
+
+def test_float_success_does_not_hide_a_transient_motion_violation(tmp_path):
+    with Transition({"is_success": 1.0}) as env:
+        recorder = start(env)
+        recorder.step(BUMP)
+        report = recorder.save(tmp_path / "bump")
+    assert report == score(load(tmp_path / "bump"))
+    assert report.completion == "PASS" and report.constraint == "FAIL"
+    assert report.first_observed.step == 3
 
 
 def test_outer_time_limit_overrides_same_action_success(tmp_path):
