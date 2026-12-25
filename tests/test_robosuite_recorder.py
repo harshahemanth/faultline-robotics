@@ -54,15 +54,23 @@ class Sim:
         mj.mj_step(self.model._model, self.data._data)
         return with_udd
 
+    def step1(self):
+        mj.mj_step1(self.model._model, self.data._data)
+
+    def step2(self):
+        mj.mj_step2(self.model._model, self.data._data)
+
 
 class Env:
-    """Same inner call order as robosuite. Only the controller is scripted."""
+    """Use robosuite's 1.4 loop by default, or either mode of its 1.5 loop."""
 
     control_timestep = 0.05
     model_timestep = 0.002
 
-    def __init__(self, *, calls=25, horizon=2):
+    def __init__(self, *, calls=25, horizon=2, lite_physics=None):
         self.sim = Sim()
+        if lite_physics is not None:
+            self.lite_physics = lite_physics
         self.calls, self.horizon = calls, horizon
         self.ticks = 0
         self.observations = []
@@ -71,9 +79,15 @@ class Env:
         self.action = action
         data = self.sim.data._data
         for i in range(self.calls):
-            mj.mj_forward(self.sim.model._model, data)
+            if getattr(self, "lite_physics", False):
+                self.sim.step1()
+            else:
+                mj.mj_forward(self.sim.model._model, data)
             data.qvel[0] = action[i % 25]
-            assert self.sim.step(with_udd=False) is False
+            if getattr(self, "lite_physics", False):
+                self.sim.step2()
+            else:
+                assert self.sim.step(with_udd=False) is False
             # This is robosuite's observable update point. Refreshing poses
             # on the live data here would move these readings by a step.
             self.observations.append(data.body("parcel").xpos[0])
@@ -93,7 +107,7 @@ def start(env, *, task=TASK, callback=completed, settled=True):
     )
 
 
-def direct(actions, output):
+def direct(actions, output, lite_physics):
     model = mj.MjModel.from_xml_string(SCENE)
     data = mj.MjData(model)
     mj.mj_forward(model, data)
@@ -101,17 +115,24 @@ def direct(actions, output):
         model, data, TASK, completed=completed, policy_id="test", seed=3, settled=True
     )
     assert recorder.capture(0)
+    prepare, integrate = (
+        (mj.mj_step1, mj.mj_step2) if lite_physics else (mj.mj_forward, mj.mj_step)
+    )
     for step, velocity in enumerate(np.concatenate(actions), 1):
-        mj.mj_forward(model, data)
+        prepare(model, data)
         data.qvel[0] = velocity
-        mj.mj_step(model, data)
+        integrate(model, data)
         assert recorder.capture(step)
     return recorder.save(output)
 
 
 @pytest.mark.parametrize("bump", [False, True])
-def test_exact_samples_and_unchanged_native_transition(tmp_path, bump):
-    env, control = Env(), Env()
+@pytest.mark.parametrize(
+    "lite_physics", [None, False, True], ids=["legacy", "standard", "split"]
+)
+def test_exact_samples_and_unchanged_native_transition(tmp_path, bump, lite_physics):
+    env = Env(lite_physics=lite_physics)
+    control = Env(lite_physics=lite_physics)
     recorder = start(env)
     actions = [np.zeros(25), np.zeros(25)]
     if bump:
@@ -122,10 +143,10 @@ def test_exact_samples_and_unchanged_native_transition(tmp_path, bump):
         assert env.action is action and result is env.transition
         np.testing.assert_array_equal(result[0], reference[0])
         assert result[1:] == reference[1:] and result[0][0] == 0
-        assert "step" not in vars(env.sim)
+        assert {"step", "step1", "step2"}.isdisjoint(vars(env.sim))
     assert env.observations == control.observations
     report = recorder.save(tmp_path / "recorded")
-    assert report == direct(actions, tmp_path / "reference")
+    assert report == direct(actions, tmp_path / "reference", lite_physics)
     assert load(tmp_path / "recorded").samples.equals(load(tmp_path / "reference").samples)
     for name in ("recorded", "reference"):
         context = json.loads((tmp_path / name / "context.json").read_text())
@@ -157,20 +178,25 @@ def test_early_done_stops_episode_and_retains_expected_length(tmp_path):
     [
         ({"placed": True}, "PASS"),
         ({"placed": np.bool_(True)}, "PASS"),
+        ({"placed": 1.0}, "PASS"),
+        ({"placed": 0.0}, "INSUFFICIENT_DATA"),
         ({"placed": False}, "INSUFFICIENT_DATA"),
         ({"placed": True, "TimeLimit.truncated": True}, "INSUFFICIENT_DATA"),
         ({"placed": "true"}, "INSUFFICIENT_DATA"),
         ({}, "INSUFFICIENT_DATA"),
     ],
 )
-def test_done_can_end_a_task_only_with_the_configured_success_flag(tmp_path, info, expected):
+@pytest.mark.parametrize("lite_physics", [False, True])
+def test_done_can_end_a_task_only_with_the_configured_success_flag(
+    tmp_path, info, expected, lite_physics
+):
     class Placing(Env):
         def step(self, action):
             obs, reward, done, _ = super().step(action)
             return obs, reward, done, info
 
     task = replace(TASK, early_success_key="placed", hold_steps=5)
-    env = Placing(horizon=1)
+    env = Placing(horizon=1, lite_physics=lite_physics)
     recorder = start(env, task=task)
     assert recorder.step(np.zeros(25))[-1] is info
     assert recorder.save(tmp_path / "short").verdict == expected
@@ -179,22 +205,44 @@ def test_done_can_end_a_task_only_with_the_configured_success_flag(tmp_path, inf
     assert trace.end.truncated == info.get("TimeLimit.truncated", False)
 
 
-@pytest.mark.parametrize("calls", [0, 24, 26, 50])
-def test_skipped_or_extra_calls_block_saving_even_at_full_length(tmp_path, calls):
-    env = Env(calls=calls)
-    recorder = start(env)
-    with pytest.raises(RuntimeError, match="25 sim.step calls"):
+@pytest.mark.parametrize("lite_physics", [False, True])
+def test_numeric_done_is_never_a_terminal_flag(tmp_path, lite_physics):
+    class BadDone(Env):
+        def step(self, action):
+            obs, reward, done, _ = super().step(action)
+            return obs, reward, float(done), {"placed": 1.0}
+
+    env = BadDone(horizon=1, lite_physics=lite_physics)
+    recorder = start(env, task=replace(TASK, early_success_key="placed"))
+    with pytest.raises(RuntimeError, match="boolean done"):
         recorder.step(np.zeros(25))
-    assert "step" not in vars(env.sim)
+    with pytest.raises(RuntimeError, match="interrupted"):
+        recorder.save(tmp_path / "invalid")
+
+
+@pytest.mark.parametrize("calls", [0, 24, 26, 50])
+@pytest.mark.parametrize("lite_physics,method", [(False, "step"), (True, "step2")])
+def test_skipped_or_extra_calls_block_saving_even_at_full_length(
+    tmp_path, calls, lite_physics, method
+):
+    env = Env(calls=calls, lite_physics=lite_physics)
+    recorder = start(env)
+    with pytest.raises(RuntimeError, match=rf"25 sim\.{method} calls") as exc:
+        recorder.step(np.zeros(25))
+    assert f"observed {calls}" in str(exc.value) and "control_interval" in str(exc.value)
+    assert method not in vars(env.sim)
     with pytest.raises(RuntimeError, match="interrupted"):
         recorder.save(tmp_path / "invalid")
     assert not (tmp_path / "invalid").exists()
 
 
 @pytest.mark.parametrize("problem", ["batched", "warning", "nonfinite", "exception"])
-def test_failure_restores_existing_instance_hook_and_blocks_pass(tmp_path, problem):
-    env = Env()
-    original = env.sim.step
+@pytest.mark.parametrize("lite_physics,method", [(False, "step"), (True, "step2")])
+def test_failure_restores_existing_instance_hook_and_blocks_pass(
+    tmp_path, problem, lite_physics, method
+):
+    env = Env(lite_physics=lite_physics)
+    original = getattr(env.sim, method)
 
     def previous(**kwargs):
         result = original(**kwargs)
@@ -208,16 +256,17 @@ def test_failure_restores_existing_instance_hook_and_blocks_pass(tmp_path, probl
             raise RuntimeError("controller error")
         return result
 
-    env.sim.step = previous
+    setattr(env.sim, method, previous)
     recorder = start(env)
     with pytest.raises(RuntimeError, match="controller error|skipped physics step"):
         recorder.step(np.zeros(25))
-    assert env.sim.step is previous
+    assert getattr(env.sim, method) is previous
     with pytest.raises(RuntimeError, match="interrupted"):
         recorder.save(tmp_path / "invalid")
 
 
-def test_error_after_last_physics_step_prevents_false_pass(tmp_path):
+@pytest.mark.parametrize("lite_physics", [False, True])
+def test_error_after_last_physics_step_prevents_false_pass(tmp_path, lite_physics):
     class BrokenPostAction(Env):
         def step(self, action):
             transition = super().step(action)
@@ -225,12 +274,12 @@ def test_error_after_last_physics_step_prevents_false_pass(tmp_path):
                 raise LookupError("observation")
             return transition
 
-    env = BrokenPostAction()
+    env = BrokenPostAction(lite_physics=lite_physics)
     recorder = start(env)
     recorder.step(np.zeros(25))
     with pytest.raises(LookupError, match="observation"):
         recorder.step(np.zeros(25))
-    assert "step" not in vars(env.sim)
+    assert {"step", "step2"}.isdisjoint(vars(env.sim))
     with pytest.raises(RuntimeError, match="interrupted"):
         recorder.save(tmp_path / "invalid")
 
@@ -300,15 +349,70 @@ def test_unsupported_transition_points_to_native_api(tmp_path):
         recorder.save(tmp_path / "invalid")
 
 
-def test_existing_instance_hook_is_preserved_on_success_and_unsettled_cannot_pass(tmp_path):
-    env = Env()
-    prior = env.sim.step
-    env.sim.step = prior
+@pytest.mark.parametrize("lite_physics,method", [(False, "step"), (True, "step2")])
+def test_existing_instance_hook_is_preserved_on_success_and_unsettled_cannot_pass(
+    tmp_path, lite_physics, method
+):
+    env = Env(lite_physics=lite_physics)
+    prior = getattr(env.sim, method)
+    setattr(env.sim, method, prior)
     recorder = start(env, settled=False)
     for _ in range(2):
         recorder.step(np.zeros(25))
-        assert env.sim.step is prior
+        assert getattr(env.sim, method) is prior
     assert recorder.save(tmp_path / "unsettled").verdict == "INSUFFICIENT_DATA"
+
+
+@pytest.mark.parametrize("missing", ["step1", "step2"])
+def test_missing_split_method_points_to_classic_mode_without_stepping(missing):
+    env = Env(lite_physics=True)
+    setattr(env.sim, missing, None)
+    with pytest.raises(ValueError, match="lite_physics=False"):
+        start(env)
+    assert env.lite_physics is True and env.ticks == 0 and env.sim.data._data.time == 0
+
+
+def test_read_only_split_method_points_to_classic_mode_before_action(tmp_path):
+    class ReadOnly(Sim):
+        @property
+        def step2(self):
+            return super().step2
+
+    env = Env(lite_physics=True)
+    env.sim = ReadOnly()
+    recorder = start(env)
+    with pytest.raises(RuntimeError, match="lite_physics=False"):
+        recorder.step(np.zeros(25))
+    assert env.ticks == 0 and env.sim.data._data.time == 0
+    with pytest.raises(RuntimeError, match="interrupted"):
+        recorder.save(tmp_path / "invalid")
+
+
+def test_bypassed_split_method_explains_the_workaround_and_blocks_save(tmp_path):
+    class Bypass(Env):
+        def step(self, action):
+            mj.mj_step(self.sim.model._model, self.sim.data._data, nstep=25)
+            return (), 0, False, {}
+
+    env = Bypass(lite_physics=True)
+    recorder = start(env)
+    with pytest.raises(RuntimeError, match=r"25 sim\.step2 calls .*lite_physics=False"):
+        recorder.step(np.zeros(25))
+    assert "step2" not in vars(env.sim)
+    with pytest.raises(RuntimeError, match="interrupted"):
+        recorder.save(tmp_path / "invalid")
+
+
+@pytest.mark.parametrize("lite_physics", [False, True])
+def test_changing_physics_mode_invalidates_episode_before_action(tmp_path, lite_physics):
+    env = Env(lite_physics=lite_physics)
+    recorder = start(env)
+    env.lite_physics = not lite_physics
+    with pytest.raises(RuntimeError):
+        recorder.step(np.zeros(25))
+    assert env.ticks == 0 and env.sim.data._data.time == 0
+    with pytest.raises(RuntimeError, match="interrupted"):
+        recorder.save(tmp_path / "mixed")
 
 
 def test_legacy_release_callback_and_mocap_position_use_the_current_snapshot(tmp_path):
