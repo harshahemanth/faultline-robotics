@@ -451,7 +451,7 @@ disturbs Cancel between observations. From this checkout, run the
 following in a Python 3.11+ virtual environment.
 
 ```sh
-python -m pip install '.[sim]' 'gymnasium==0.29.1'
+python -m pip install '.[gymnasium]' 'gymnasium==0.29.1'
 python examples/gymnasium_keypad.py runs/keypad
 faultline-robotics inspect runs/keypad/both-keys
 ```
