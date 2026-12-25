@@ -8,9 +8,111 @@ The policy itself can use vision, language or other signals.
 For a drawer, a custom success signal or more than one protected object,
 use the [multi-object recording guide](tasks.md). The route example
 below uses the original placement and release check. If your environment
-holds an action over several physics steps, use the
-[robosuite recorder](#robosuite) or see the
-[Gymnasium keypad](#gymnasium-with-physics-substeps).
+holds an action over several physics steps, choose the recorder for its loop.
+
+| Environment | Start here |
+| --- | --- |
+| Gymnasium with the standard MuJoCo loop | [GymnasiumRecorder](#gymnasium-with-mujoco) |
+| Native robosuite 1.4.0 | [RobosuiteRecorder](#robosuite) |
+| Your own MuJoCo step loop | [MujocoRecorder](#adapt-the-file-to-your-scene) |
+| Custom Gymnasium environment | [Explicit substep callback](#gymnasium-with-physics-substeps) |
+
+## Gymnasium with MuJoCo
+
+One call to `env.step(action)` can advance the simulator ten times.
+`GymnasiumRecorder` captures all ten poses and gives your policy the
+original observation, reward, termination flags and info.
+
+This feature is available from the source checkout after 0.1.0a3.
+From the repository root, use a Python 3.11+ virtual environment.
+
+```sh
+python -m pip install '.[gymnasium]'
+faultline-robotics init --example gymnasium
+python gymnasium_buttons.py runs/gymnasium
+```
+
+**Expect exit 1.** Open `runs/gymnasium/report/index.html`. Both policies
+press Confirm. The shortcut also moves Cancel **4.76 mm** between
+observations. The 3 mm limit is crossed at physics step 3, even though
+Cancel moved only 0.57 mm by the next observation. The careful controller
+finishes at step 20 and the shortcut at step 10. Both had 30 steps available.
+
+### Connect an existing loop
+
+Keep your own reset, settle check and policy. Given a [Task](tasks.md)
+and a read-only `completed(data)` callback, change the step call and save
+before resetting.
+
+```diff
++from faultline_robotics import GymnasiumRecorder
+
+ observation, settled = prepare(env)
++recording = GymnasiumRecorder(env, task, completed=completed, seed=seed,
++                              policy_id=checkpoint, settled=settled)
+ for _ in range(max_actions):
+-    observation, reward, terminated, truncated, info = env.step(policy(observation))
++    observation, reward, terminated, truncated, info = recording.step(policy(observation))
+     if terminated or truncated:
+         break
++report = recording.save(output)
+```
+
+Use `control_interval=env.unwrapped.frame_skip`, `dt=float(env.unwrapped.model.opt.timestep)`
+and `steps=1 + max_actions * env.unwrapped.frame_skip`. Step zero is the
+settled start. The callback sees a separate MuJoCo state with current
+body poses, joint positions and velocities. Contacts and sensors are
+not refreshed on this copy.
+
+Use one caller and one recorder per episode. The adapter splits a single
+standard `MujocoEnv` batch, leaves the last step and postprocessing to
+Gymnasium and restores the instance method even on exceptions. We tested
+Gymnasium 0.29.1 and 1.2.3. Environments with a custom simulation method,
+action repetition, vectorization or automatic resets need a different
+[capture point](#where-to-record). Don't reconstruct a missing substep
+from two observations.
+
+### When success ends an episode
+
+By default a short run is incomplete. If your task really ends at success,
+set `early_success_key` **before** recording either policy. In the
+[buttons example](../src/faultline_robotics/gymnasium_buttons.py) the
+environment returns `info["is_success"]` on its terminal transition.
+
+```python
+from faultline_robotics import MotionLimit, Task
+
+task = Task(
+    steps=31, dt=0.005, control_interval=10,
+    completion_id="confirm-depth-5mm-v1", hold_steps=3,
+    protected=(MotionLimit("cancel", max_displacement=0.003),),
+    early_success_key="is_success",
+)
+```
+
+An early end needs a true `terminated` flag, a false `truncated` flag
+and a true boolean in the configured info field. Native robosuite uses
+`done` and honors `info["TimeLimit.truncated"]`. Use this option only
+when the environment distinguishes terminal success from timeouts.
+A reward, a time limit, a missing flag or an interrupted recording cannot
+shorten the check.
+
+Faultline then checks every physics sample through the final action.
+The separate completion signal must hold for the full final window.
+Any recorded motion violation still fails. If you need to assess whether
+an object stays put **after** success, keep a fixed horizon and actually
+simulate the extra time. See the [terminal trace format](trace.md#terminal-tasks-v3).
+
+Inspect both the ending and the offline verdict.
+
+```sh
+faultline-robotics inspect runs/gymnasium/candidate
+faultline-robotics rescore runs/gymnasium/baseline --json
+faultline-robotics compare runs/gymnasium/candidate runs/gymnasium/baseline
+```
+
+The last command shows the inverse comparison passing. To test an actual
+fix, rerun the changed policy from the same start.
 
 ## robosuite
 
@@ -67,8 +169,9 @@ not score the native lift reward.
 The two runs recreate the controller and scene with the same seed.
 Reusing an environment can leave a different initial state even when the
 objects appear identical. Save before resetting, then create a fresh
-recorder for each run. An early `done` preserves the planned horizon,
-so a short recording cannot pass. A skipped integration, unexpected
+recorder for each run. By default, early `done` preserves the planned
+horizon. If your task reports a separate boolean success flag, see
+[early termination](#when-success-ends-an-episode). A skipped integration, unexpected
 control interval or simulator error interrupts the recording. Reset
 and record again after correcting the problem.
 
@@ -341,6 +444,9 @@ To test a fix, collect fresh samples from the updated controller.
 
 ## Gymnasium with physics substeps
 
+Use this callback pattern when you control a custom integration loop.
+For standard `MujocoEnv` batches, start with [GymnasiumRecorder](#gymnasium-with-mujoco).
+
 The [keypad example](../examples/gymnasium_keypad.py) runs a custom
 Gymnasium environment on CPU. Both controllers press Confirm. One also
 disturbs Cancel between observations. From this checkout, run the
@@ -362,6 +468,7 @@ step 75. Pressing only Confirm fixes the violation.
 
 | What your environment exposes | How to capture a run |
 | --- | --- |
+| A standard Gymnasium `MujocoEnv` batch | Use [GymnasiumRecorder](#gymnasium-with-mujoco) to capture the integrations in the batch. |
 | One physics step per call to `env.step()` | Capture the settled reset and each step before any reset. |
 | A callback or editable loop for every physics substep | Call `recorder.capture(physics_step)` just after each integration, as in `Keypad.step`. |
 | A complete timestamped history returned in `info` | Copy each original sample into a [TaskRecorder](tasks.md#record-from-another-simulator). |

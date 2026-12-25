@@ -93,6 +93,11 @@ print(fix["verdict"], fix["counts"]["improved"], "improved")  # PASS 1 improved
 
 ## Test your own policy
 
+**Using Gymnasium with MuJoCo?** The [source checkout](docs/integrations.md#gymnasium-with-mujoco)
+adds a recorder for standard `MujocoEnv` batches and [verified early success](docs/integrations.md#when-success-ends-an-episode).
+Try `faultline-robotics init --example gymnasium` after installing the checkout.
+These features are newer than the 0.1.0a3 wheel.
+
 **Already using robosuite 1.4.0?** The [robosuite recorder](docs/integrations.md#robosuite)
 captures every physics step in a native control loop with five lines of
 integration code. Copy the headless Panda example with
@@ -216,7 +221,7 @@ would look like this for those two starts.
 
 ## Guides
 
-- **Simulation** · [robosuite](docs/integrations.md#robosuite) · [MuJoCo](docs/integrations.md#use-a-different-mujoco-scene) · [LeRobot](docs/integrations.md#lerobot-policies) · [Isaac Lab (experimental)](docs/integrations.md#isaac-lab-pose-adapter--experimental)
+- **Simulation** · [Gymnasium](docs/integrations.md#gymnasium-with-mujoco) · [robosuite](docs/integrations.md#robosuite) · [MuJoCo](docs/integrations.md#use-a-different-mujoco-scene) · [LeRobot](docs/integrations.md#lerobot-policies) · [Isaac Lab (experimental)](docs/integrations.md#isaac-lab-pose-adapter--experimental)
 - **Testing** · [Compare runs in Python](docs/comparisons.md#python-and-fresh-runs) · [Verify a fix with pytest](docs/regression.md)
 - **Tools** · [Local dashboard](docs/dashboard.md) · [MCP server](docs/mcp.md)
 - **Experiments** · [ACT on LIBERO](docs/libero.md) · [SmolVLA camera rotation](docs/camera-rotation.md)

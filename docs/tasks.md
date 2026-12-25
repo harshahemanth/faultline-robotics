@@ -6,6 +6,11 @@ step. You can use a drawer joint, a switch or your environment's own
 success predicate. Use [Scenario](integrations.md) if you want Faultline
 to check a target's position and release state for you.
 
+If your environment stops immediately on success, configure
+[verified early termination](integrations.md#when-success-ends-an-episode).
+Otherwise, record the entire planned horizon, including every integration
+inside each control action.
+
 ## Try the drawer
 
 Use an empty directory and a Python 3.11+ virtual environment. The

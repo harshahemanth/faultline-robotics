@@ -116,6 +116,7 @@ def check_install(artifact: Path) -> None:
         for name, filename in (
             ("drawer", "mujoco_drawer.py"),
             ("robosuite", "robosuite_reach.py"),
+            ("gymnasium", "gymnasium_buttons.py"),
             ("pickplace", "robosuite_pickplace.py"),
         ):
             run(cli, "init", "--example", name)
@@ -123,6 +124,7 @@ def check_install(artifact: Path) -> None:
                 ROOT / "src" / PACKAGE / filename
             ).read_bytes()
         assert "PickPlace" in run(python, "-I", "robosuite_pickplace.py", "--help")
+        assert "Confirm" in run(python, "-I", "gymnasium_buttons.py", "--help")
         report = work / "faultline-demo" / "report"
         result = json.loads((report / "comparison.json").read_text())
         assert result["verdict"] == "PASS" and result["counts"]["improved"] == 1
@@ -163,6 +165,10 @@ def quickstart_commands() -> tuple[str, str, str]:
         "python robosuite_reach.py runs/robosuite"
     )
     pickplace = f"{DIST} init --example pickplace\npython robosuite_pickplace.py runs/pickplace"
+    gymnasium = (
+        "python -m pip install '.[gymnasium]'\n"
+        f"{DIST} init --example gymnasium\npython gymnasium_buttons.py runs/gymnasium"
+    )
     checks = tuple(
         f"{DIST} compare {baseline} {candidate} --out {output}"
         for baseline, candidate, output, _, _ in COMPARISONS
@@ -171,7 +177,7 @@ def quickstart_commands() -> tuple[str, str, str]:
         ("README.md", (demo, route, drawer, *checks)),
         ("PYPI.md", (demo, route, dashboard, drawer, *checks)),
         ("docs/tasks.md", (drawer,)),
-        ("docs/integrations.md", (route, panda, pickplace)),
+        ("docs/integrations.md", (route, panda, pickplace, gymnasium)),
     ):
         page = (ROOT / filename).read_text(encoding="utf-8")
         for block in blocks:

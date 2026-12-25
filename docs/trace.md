@@ -2,8 +2,49 @@
 
 Use [Task recordings](tasks.md) for a named success signal and separate
 motion limits on multiple bodies. Use `Scenario` for the classic goal and
-release check. Both formats use the same load, save, inspect and compare
-commands. Comparing a v1 episode against v2 is inconclusive.
+release check. All formats use the same load, save, inspect and compare
+commands. Different formats are inconclusive when paired.
+
+## Terminal tasks v3
+
+[Explicit early success](integrations.md#when-success-ends-an-episode) opts
+a `Task` into `faultline.trace/3`. Normal fixed-length tasks keep v2.
+The table columns stay the same. The manifest preserves the original
+maximum `steps`, adds `early_success_key` to `scenario` and stores `end`
+separately. Earlier readers reject this format.
+
+```json
+{
+  "step": 10,
+  "terminated": true,
+  "truncated": false,
+  "success": true
+}
+```
+
+This is the `end` object for the shorter run in the buttons example.
+Use `end: null` when there was no terminal transition. A missing or
+nonboolean info value becomes `success: null`. The observed terminal step
+must be a positive control boundary matching the last sample. The maximum
+step is `steps - 1`. At the full budget, the fixed-length rules apply.
+
+Only an explicit, successful termination without truncation can move the
+final hold window earlier. The baseline does not count toward the hold.
+Every sample through the terminal step is required for a pass. A false
+completion reading in that window fails the task. Missing data cannot
+erase an observed motion violation or establish a fix.
+
+Records pair on the same planned budget and same success key. Their actual
+lengths and observed endings may differ. The CLI and comparison JSON include
+the native flags and planned sample count. No later poses are generated.
+The environment supplies the terminal evidence. Offline scoring can
+check its consistency but cannot reconstruct how the environment produced it.
+
+The Gymnasium and robosuite adapters collect this evidence automatically.
+If you own the loop, supply a real `EpisodeEnd(step, terminated, truncated, success)`
+to `TaskRecorder.finish(end=...)` or `MujocoRecorder.save(output, end=...)`.
+For `success` read the configured boolean from the terminal info mapping.
+Use `None` for a missing value. Never infer it from the reward.
 
 ## Task format v2
 
