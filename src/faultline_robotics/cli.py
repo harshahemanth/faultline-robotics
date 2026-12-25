@@ -42,6 +42,7 @@ def main(argv=None) -> int:
         "drawer": "mujoco_drawer.py",
         "robosuite": "robosuite_reach.py",
         "pickplace": "robosuite_pickplace.py",
+        "gymnasium": "gymnasium_buttons.py",
     }
     init = commands.add_parser(
         "init",
@@ -49,7 +50,8 @@ def main(argv=None) -> int:
         description="Copy an editable MuJoCo example without overwriting an existing file. "
         "Choose route for placement or drawer for multiple protected objects. "
         "In robosuite 1.4.0, choose robosuite for a Panda reach or pickplace to "
-        "move a can while protecting three other objects.",
+        "move a can while protecting three other objects. Choose gymnasium "
+        "to record a MuJoCo task with ten physics steps per action and early success.",
     )
     init.add_argument("--example", choices=tuple(examples), default="route")
     init.add_argument(
@@ -167,6 +169,10 @@ def main(argv=None) -> int:
                     print("Expect exit 1 when the low route moves the cube past its limit.")
                 else:
                     print("Expect a motion failure on the low transfer and a passing fix.")
+            elif args.example == "gymnasium":
+                print(
+                    "Use Gymnasium with MuJoCo. Expect exit 1 when the shortcut presses Cancel."
+                )
             elif find_spec("mujoco") is None:
                 constraint = f"=={release}" if release != "source checkout" else ""
                 print(

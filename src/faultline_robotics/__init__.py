@@ -1,6 +1,7 @@
 """Score manipulation traces at physics-step resolution."""
 
 from .compare import compare
+from .gymnasium_recorder import GymnasiumRecorder
 from .integration import Context, LeRobotPolicy, MujocoRecorder, capture_isaac, evaluate_mujoco
 from .reporting import save_report
 from .robosuite_recorder import RobosuiteRecorder
@@ -20,6 +21,7 @@ from .trace import (
 __all__ = [
     "Context",
     "EpisodeEnd",
+    "GymnasiumRecorder",
     "LeRobotPolicy",
     "MotionCheck",
     "MotionLimit",
