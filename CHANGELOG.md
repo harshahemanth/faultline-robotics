@@ -2,6 +2,9 @@
 
 ## 0.1.0a4 · Catch motion between Gymnasium observations
 
+- Keep PyArrow below 26 on Python 3.11 and 3.12 to support environments
+  with NumPy 1.26, including robosuite 1.5.2 with Mink 0.0.5. Python
+  3.13 and newer require NumPy 2.1 or later and can use newer PyArrow.
 - Capture every physics step in a single standard Gymnasium MuJoCo
   environment with `GymnasiumRecorder`. Install the `gymnasium` extra
   and run `faultline-robotics init --example gymnasium` to try it.

@@ -12,6 +12,8 @@ import zipfile
 from email.parser import BytesParser
 from pathlib import Path
 
+from packaging.requirements import Requirement
+
 ROOT = Path(__file__).resolve().parents[1]
 PROJECT = tomllib.loads((ROOT / "pyproject.toml").read_text())["project"]
 VERSION = PROJECT["version"]
@@ -22,6 +24,15 @@ COMPARISONS = (
     ("faultline-demo/before", "faultline-demo/after", "runs/fixed", 0, 42),
     ("runs/route/detour", "runs/route/straight", "runs/shortcut", 1, 301),
 )
+
+
+def check_requirements(metadata: bytes) -> None:
+    """Both published formats must retain every NumPy and PyArrow version marker."""
+    expected = {Requirement(line) for line in PROJECT["dependencies"]}
+    names = {r.name for r in expected}
+    headers = BytesParser().parsebytes(metadata).get_all("Requires-Dist", [])
+    actual = {req for line in headers if (req := Requirement(line)).name in names}
+    assert actual == expected, f"Unexpected runtime requirements: {actual ^ expected}"
 
 
 def check_archives(wheel: Path, source: Path) -> None:
@@ -40,7 +51,9 @@ def check_archives(wheel: Path, source: Path) -> None:
         for name, content in payload.items():
             assert archive.read(name) == content, name
         assert archive.read(info + "licenses/LICENSE") == (ROOT / "LICENSE").read_bytes()
-        metadata = BytesParser().parsebytes(archive.read(info + "METADATA"))
+        raw = archive.read(info + "METADATA")
+        check_requirements(raw)
+        metadata = BytesParser().parsebytes(raw)
         assert metadata["Name"] == DIST and metadata["Version"] == VERSION
         assert metadata["Requires-Python"] == PROJECT["requires-python"]
         assert metadata["License-Expression"] == PROJECT["license"]
@@ -48,11 +61,10 @@ def check_archives(wheel: Path, source: Path) -> None:
         assert (
             set(metadata.get_all("Provides-Extra")) == PROJECT["optional-dependencies"].keys()
         )
-        assert (
-            f"{DIST}=={VERSION}" in archive.read(info + "METADATA").decode().split("\n\n", 1)[1]
-        )
+        assert f"{DIST}=={VERSION}" in raw.decode().split("\n\n", 1)[1]
 
     with tarfile.open(source) as archive:
+        check_requirements(archive.extractfile(f"{stem}/PKG-INFO").read())
         allowed = {
             "LICENSE",
             "PYPI.md",

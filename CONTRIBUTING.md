@@ -28,6 +28,13 @@ checkout. It also runs the README and PyPI quickstart with a local copy
 of the candidate wheel and its dependencies. Keep both pages and
 [`quickstart_commands`](scripts/check_distribution.py) in sync.
 
+The [robosuite checks](scripts/check_robosuite_install.py) use Python 3.11.
+CI installs the wheel alongside robosuite 1.5.2 with pip and uv. It tries
+both installation orders in fresh environments, runs `pip check` and reads
+the demo recordings back from Parquet. The native job exercises the
+recorder with robosuite 1.4.0 and MuJoCo 3.3.7. It requires both Reach
+routes and the PickPlace regression to run without skips.
+
 Mypy checks the package, including functions that still lack annotations.
 Add parameter and return types to functions in `trace.py`, `scoring.py`
 and `compare.py`. Keep commits focused and explain any change to a verdict

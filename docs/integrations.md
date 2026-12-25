@@ -119,6 +119,15 @@ Use `RobosuiteRecorder` in an existing native robosuite 1.4.0 environment.
 We tested a single headless Panda with MuJoCo 3.3.7. Faultline does not
 install robosuite.
 
+**Installing alongside robosuite 1.5.2.** Use Python 3.11 or 3.12 in a
+dedicated environment. This version of robosuite pulls in Mink 0.0.5,
+which requires NumPy 1.x. PyArrow 26 and 27 need NumPy 2 at import time.
+Faultline therefore selects PyArrow 16 through 25 on these two Python
+versions, even if you already use NumPy 2. On Python 3.13 and newer,
+Faultline requires NumPy 2.1 or later and leaves PyArrow uncapped.
+The 1.5 default physics loop uses separate `step1` and `step2` calls.
+The recorder currently needs a `sim.step` call for each integration.
+
 Keep your reset, settle check, controller and stopping conditions. Given a
 [Task](tasks.md) and a function `completed(data)`, change five lines in your
 evaluation loop. Faultline captures the initial state at construction.

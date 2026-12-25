@@ -21,7 +21,15 @@ classifiers = [
     "Programming Language :: Python :: 3.13",
     "Topic :: Software Development :: Testing",
 ]
-dependencies = ["numpy>=1.26", "pyarrow>=16"]
+# robosuite 1.5.2 pins Mink 0.0.5, which requires NumPy 1.x. The PyArrow
+# 26+ import guard requires NumPy 2 even when its metadata permits NumPy 1.
+# Dependency markers can target Python versions but cannot inspect NumPy.
+dependencies = [
+    "numpy>=1.26; python_version < '3.13'",
+    "pyarrow>=16,<26; python_version < '3.13'",
+    "numpy>=2.1; python_version >= '3.13'",
+    "pyarrow>=16; python_version >= '3.13'",
+]
 
 [project.urls]
 Repository = "https://github.com/harshahemanth/faultline-robotics"
