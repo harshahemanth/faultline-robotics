@@ -3,6 +3,7 @@ import runpy
 import sys
 from dataclasses import replace
 from pathlib import Path
+from types import SimpleNamespace
 
 import numpy as np
 import pytest
@@ -20,6 +21,7 @@ from faultline_robotics import (
     score,
 )
 from faultline_robotics.cli import main
+from faultline_robotics.panda import make_panda
 from faultline_robotics.sweep import run_sweep, validate
 
 
@@ -177,7 +179,8 @@ def test_init_robosuite_needs_no_simulator_and_preserves_edits(tmp_path, monkeyp
     monkeypatch.setitem(sys.modules, "robosuite", None)
     assert main(["init", "--example", "robosuite"]) == 0
     output = capsys.readouterr().out
-    assert "robosuite 1.4.0" in output and "Expect exit 1" in output
+    assert "robosuite 1.4.0 or 1.5.2 with MuJoCo 3.3.7" in output
+    assert "Expect exit 1" in output
     assert "Run python robosuite_reach.py runs/robosuite" in output
     script = tmp_path / "robosuite_reach.py"
     assert "recording.step(action)" in script.read_text()
@@ -189,6 +192,32 @@ def test_init_robosuite_needs_no_simulator_and_preserves_edits(tmp_path, monkeyp
     script.write_text("# user edits")
     assert main(["init", "--example", "robosuite"]) == 2
     assert script.read_text() == "# user edits"
+
+
+def test_panda_setup_rejects_unsupported_modes_before_creating_a_scene(monkeypatch):
+    suite = SimpleNamespace(__version__="1.4.0")
+    monkeypatch.setitem(sys.modules, "robosuite", suite)
+    with pytest.raises(ValueError, match="Split physics"):
+        make_panda("Lift", horizon=10, seed=7, lite_physics=True)
+    suite.__version__ = "2.0.0"
+    with pytest.raises(ValueError, match="Unknown Panda configuration"):
+        make_panda("Lift", horizon=10, seed=7)
+
+
+@pytest.mark.parametrize("version, hint", [("3.17.0", True), ("3.3.7", False)])
+def test_panda_setup_preserves_upstream_assertions(monkeypatch, version, hint):
+    def make(scene, **kwargs):
+        assert "lite_physics" not in kwargs and kwargs["seed"] == 7
+        raise AssertionError("upstream assertion")
+
+    monkeypatch.setitem(
+        sys.modules, "robosuite", SimpleNamespace(__version__="1.5.2", make=make)
+    )
+    monkeypatch.setitem(sys.modules, "mujoco", SimpleNamespace(__version__=version))
+    with pytest.raises(AssertionError, match="upstream assertion") as failure:
+        make_panda("Lift", horizon=10, seed=7)
+    notes = getattr(failure.value, "__notes__", [])
+    assert any("mujoco==3.3.7" in note for note in notes) is hint
 
 
 @pytest.fixture

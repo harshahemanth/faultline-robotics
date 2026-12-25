@@ -1,4 +1,4 @@
-"""Place a can while protecting three other objects in robosuite 1.4.0 PickPlace."""
+"""Place a can while protecting three other objects in robosuite PickPlace."""
 
 import argparse
 from collections import deque
@@ -7,9 +7,12 @@ from pathlib import Path
 import numpy as np
 
 from faultline_robotics import MotionLimit, RobosuiteRecorder, Task, compare, save_report
+from faultline_robotics.panda import make_panda, panda_gripper
 from faultline_robotics.webview import standalone
 
-SEED = 7
+# Different placement generators. Each layout puts milk in the shortcut's path.
+SEED_14 = 7
+SEED_15 = 720
 SETTLE = 24
 ACTIONS = 265
 # Commanded transfer heights in metres. Each route gets a fresh controller and reset.
@@ -30,21 +33,9 @@ TASK = Task(
 
 def make_env():
     import robosuite
-    from robosuite.controllers import load_controller_config
 
-    np.random.seed(SEED)
-    return robosuite.make(
-        "PickPlace",
-        robots="Panda",
-        controller_configs=load_controller_config(default_controller="OSC_POSE"),
-        control_freq=20,
-        horizon=SETTLE + ACTIONS,
-        initialization_noise=None,
-        hard_reset=False,
-        has_renderer=False,
-        has_offscreen_renderer=False,
-        use_camera_obs=False,
-    )
+    seed = SEED_14 if robosuite.__version__.startswith("1.4.") else SEED_15
+    return make_panda("PickPlace", horizon=SETTLE + ACTIONS, seed=seed)
 
 
 def still_enough(samples) -> bool:
@@ -77,7 +68,7 @@ def still_enough(samples) -> bool:
 def settle_pickplace(env):
     objects = ("Milk_joint0", "Bread_joint0", "Cereal_joint0", "Can_joint0")
     arm = tuple(f"robot0_joint{i}" for i in range(1, 8))
-    fingers = ("gripper0_finger_joint1", "gripper0_finger_joint2")
+    fingers = tuple(panda_gripper(env).joints)
     window: deque[tuple[float, np.ndarray, np.ndarray]] = deque(maxlen=7)
     for _ in range(SETTLE):
         obs, _, done, _ = env.step(np.array([0.0, 0, 0, 0, 0, 0, 1]))
@@ -110,18 +101,21 @@ def waypoints(can, height):
 
 
 def record(env, route: str, output: Path):
-    np.random.seed(SEED)
+    seed = getattr(env, "seed", SEED_14)
+    if not hasattr(env, "seed"):
+        np.random.seed(seed)  # robosuite 1.4 uses the global generator.
     env.reset()
     obs, settled = settle_pickplace(env)
+    eef = panda_gripper(env).correct_naming("eef")
 
     def completed(data):
         # This task only asks for the can. Change completion_id if you change the rule.
         can = data.body("Can_main").xpos
-        distance = np.linalg.norm(data.body("gripper0_eef").xpos - can)
+        distance = np.linalg.norm(data.body(eef).xpos - can)
         return not env.not_in_bin(can, 3) and distance > 0.1
 
     recording = RobosuiteRecorder(
-        env, TASK, completed=completed, policy_id=route, seed=SEED, settled=settled
+        env, TASK, completed=completed, policy_id=route, seed=seed, settled=settled
     )
     if settled:
         plan = waypoints(obs["Can_pos"].copy(), HEIGHTS[route])
@@ -142,6 +136,7 @@ def run(output: Path) -> int:
         env = make_env()
         try:
             if route == "baseline":
+                seed = getattr(env, "seed", SEED_14)
                 output.mkdir(parents=True, exist_ok=False)
             report = record(env, route, output / route)
         finally:
@@ -159,7 +154,7 @@ def run(output: Path) -> int:
     page = standalone(
         regression,
         example={
-            "mode": f"Panda · robosuite PickPlace · Seed {SEED}",
+            "mode": f"Panda · robosuite PickPlace · Seed {seed}",
             "title": "Can the Panda place the can without disturbing the groceries?",
             "description": "Compare the low transfer with the baseline, then check a fresh "
             "run with a higher path. Select an object below to see when it moved.",
@@ -190,7 +185,7 @@ def main() -> int:
     try:
         return run(args.output)
     except ImportError as error:
-        parser.error(f"Use an environment running robosuite 1.4.0 and MuJoCo 3.3.7 ({error}).")
+        parser.error(f"Use robosuite 1.4.0 or 1.5.2 with MuJoCo 3.3.7 ({error}).")
     except (OSError, KeyError, ValueError, RuntimeError) as error:
         parser.error(str(error))
 

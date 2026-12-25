@@ -1,4 +1,4 @@
-"""Compare two Panda reaches in robosuite 1.4.0 without editing its physics loop."""
+"""Compare two Panda reaches in the native robosuite physics loop."""
 
 import argparse
 from pathlib import Path
@@ -6,6 +6,7 @@ from pathlib import Path
 import numpy as np
 
 from faultline_robotics import MotionLimit, RobosuiteRecorder, Task, compare, save_report
+from faultline_robotics.panda import make_panda, panda_gripper
 
 SEED = 7
 SETTLE = 12
@@ -19,28 +20,13 @@ TASK = Task(
 )
 
 
-def make_env():
-    import robosuite
-    from robosuite.controllers import load_controller_config
-
-    # Recreate the controller as well as the scene for each matched start.
-    np.random.seed(SEED)
-    return robosuite.make(
-        "Lift",
-        robots="Panda",
-        controller_configs=load_controller_config(default_controller="OSC_POSE"),
-        control_freq=20,
-        horizon=SETTLE + ACTIONS,
-        initialization_noise=None,
-        hard_reset=False,
-        has_renderer=False,
-        has_offscreen_renderer=False,
-        use_camera_obs=False,
-    )
+def make_env(*, lite_physics=None):
+    return make_panda("Lift", horizon=SETTLE + ACTIONS, seed=SEED, lite_physics=lite_physics)
 
 
 def prepare(env):
-    np.random.seed(SEED)
+    if not hasattr(env, "seed"):
+        np.random.seed(SEED)  # robosuite 1.4 uses the global generator.
     observation = env.reset()
     quiet = 0
     for _ in range(SETTLE):
@@ -54,6 +40,7 @@ def record(env, route: str, output: Path):
     observation, settled = prepare(env)
     cube = observation["cube_pos"].copy()
     goal = cube + [0, 0, 0.13]
+    eef = panda_gripper(env).correct_naming("eef")
     height = 0.012 if route == "low" else 0.09
     waypoints = [
         cube + [0, -0.09, 0.09],
@@ -63,7 +50,7 @@ def record(env, route: str, output: Path):
     ]
 
     def at_goal(data):
-        return np.linalg.norm(data.body("gripper0_eef").xpos - goal) <= 0.010
+        return np.linalg.norm(data.body(eef).xpos - goal) <= 0.010
 
     recording = RobosuiteRecorder(
         env, TASK, completed=at_goal, policy_id=route, seed=SEED, settled=settled
@@ -106,7 +93,9 @@ def main() -> int:
     try:
         return run(args.output)
     except ImportError as error:
-        parser.error(f"Use an environment running robosuite 1.4.0 and MuJoCo 3.3.7 ({error}).")
+        parser.error(f"Use robosuite 1.4.0 or 1.5.2 with MuJoCo 3.3.7 ({error}).")
+    except (OSError, KeyError, ValueError, RuntimeError) as error:
+        parser.error(str(error))
 
 
 if __name__ == "__main__":

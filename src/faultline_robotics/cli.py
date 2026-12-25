@@ -49,7 +49,7 @@ def main(argv=None) -> int:
         help="copy an editable MuJoCo comparison into the current directory",
         description="Copy an editable MuJoCo example without overwriting an existing file. "
         "Choose route for placement or drawer for multiple protected objects. "
-        "In robosuite 1.4.0, choose robosuite for a Panda reach or pickplace to "
+        "In robosuite 1.4.0 or 1.5.2, choose robosuite for a Panda reach or pickplace to "
         "move a can while protecting three other objects. Choose gymnasium "
         "to record a MuJoCo task with ten physics steps per action and early success.",
     )
@@ -166,7 +166,7 @@ def main(argv=None) -> int:
                 return 2
             print(f"Wrote {args.path}.")
             if args.example in ("robosuite", "pickplace"):
-                print("Use an existing robosuite 1.4.0 environment. Tested with MuJoCo 3.3.7.")
+                print("Use robosuite 1.4.0 or 1.5.2 with MuJoCo 3.3.7.")
                 if args.example == "robosuite":
                     print("Expect exit 1 when the low route moves the cube past its limit.")
                 else:

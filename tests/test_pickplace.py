@@ -15,6 +15,10 @@ from faultline_robotics import robosuite_pickplace as pickplace
 from faultline_robotics.cli import main
 
 
+def panda_robot():
+    return SimpleNamespace(gripper=SimpleNamespace(joints=("left_finger", "right_finger")))
+
+
 def test_pickplace_template_is_editable_without_a_simulator(tmp_path, monkeypatch, capsys):
     monkeypatch.chdir(tmp_path)
     for package in ("robosuite", "mujoco"):
@@ -129,7 +133,9 @@ def test_only_the_last_seven_hold_actions_count(moving_tick, expected):
         pose[0] = 0.002 if tick == moving_tick else 0.0
         return tick, 0.0, False, {}
 
-    env = SimpleNamespace(sim=SimpleNamespace(data=SimpleNamespace(_data=data)), step=step)
+    env = SimpleNamespace(
+        sim=SimpleNamespace(data=SimpleNamespace(_data=data)), step=step, robots=[panda_robot()]
+    )
     observation, settled = pickplace.settle_pickplace(env)
     assert observation == 24
     assert settled is expected
@@ -140,6 +146,7 @@ def test_interrupted_reset_stops_immediately(done):
     data = SimpleNamespace(warning=SimpleNamespace(number=np.array([int(not done)])))
     env = SimpleNamespace(
         sim=SimpleNamespace(data=SimpleNamespace(_data=data)),
+        robots=[panda_robot()],
         step=lambda action: ("last", 0.0, done, {}),
     )
     assert pickplace.settle_pickplace(env) == ("last", False)
@@ -175,7 +182,7 @@ def test_pickplace_exit_code_depends_on_both_comparisons(
         Context("fixture", "1", "cpu", "scene", "start", 7, route).save(trace, output)
         return score(trace)
 
-    monkeypatch.setattr(pickplace, "make_env", Mock)
+    monkeypatch.setattr(pickplace, "make_env", lambda: Mock(seed=7))
     monkeypatch.setattr(pickplace, "record", record)
     output = tmp_path / "results"
     assert pickplace.run(output) == expected_exit
@@ -185,8 +192,8 @@ def test_pickplace_exit_code_depends_on_both_comparisons(
 def test_native_pickplace_blocks_the_shortcut_and_accepts_a_fresh_fix(tmp_path):
     suite = pytest.importorskip("robosuite")
     mj = pytest.importorskip("mujoco")
-    if (suite.__version__, mj.__version__) != ("1.4.0", "3.3.7"):
-        pytest.skip("PickPlace reference scene requires robosuite 1.4.0 and MuJoCo 3.3.7")
+    if suite.__version__ not in {"1.4.0", "1.5.2"} or mj.__version__ != "3.3.7":
+        pytest.skip("PickPlace requires robosuite 1.4.0 or 1.5.2 with MuJoCo 3.3.7")
     root = tmp_path / "results"
     assert pickplace.run(root) == 0
     page = (root / "index.html").read_text()
@@ -198,7 +205,10 @@ def test_native_pickplace_blocks_the_shortcut_and_accepts_a_fresh_fix(tmp_path):
     assert payload["example"]["alternative"] == fixed
     assert (blocked["verdict"], fixed["verdict"]) == ("FAIL", "PASS")
     assert blocked["counts"]["regressed"] == fixed["counts"]["improved"] == 1
+    seed = 7 if suite.__version__ == "1.4.0" else 720
+    assert payload["example"]["mode"].endswith(f"Seed {seed}")
     for route in ("baseline", "shortcut", "adjusted"):
+        assert json.loads((root / route / "context.json").read_text())["seed"] == seed
         samples = load(root / route).samples
         np.testing.assert_array_equal(samples["step"].to_numpy(), np.arange(6626))
         assert samples["completed"][-50:].to_pylist() == [True] * 50
