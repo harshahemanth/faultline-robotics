@@ -17,7 +17,7 @@ Use an empty directory and a Python 3.11+ virtual environment. The
 `sim` extra includes MuJoCo.
 
 ```sh
-python -m pip install 'faultline-robotics[sim]==0.1.0a3'
+python -m pip install 'faultline-robotics[sim]==0.1.0a4'
 faultline-robotics demo drawer
 ```
 
@@ -85,7 +85,7 @@ in your simulator. Never call `mj_step` inside the callback.
 ## Record from another simulator
 
 This short, synthetic example needs only the base package
-(`python -m pip install faultline-robotics==0.1.0a3`). Replace the loop
+(`python -m pip install faultline-robotics==0.1.0a4`). Replace the loop
 with real physics readings in your application.
 
 ```python
@@ -140,10 +140,11 @@ The default rotation limit counts the turn itself. Use `stays_upright`
 to measure how far the bottle leans from vertical. The displacement
 limit still applies.
 
-This feature is in the development checkout after 0.1.0a3. From its root,
-install `python -m pip install '.[sim]'` for the [MuJoCo example](../examples/upright.py).
+The [MuJoCo example](../examples/upright.py) lives in the repository.
+Run it from the repository root with the `sim` extra installed.
 
 ```sh
+python -m pip install 'faultline-robotics[sim]==0.1.0a4'
 python examples/upright.py runs/bottle
 ```
 

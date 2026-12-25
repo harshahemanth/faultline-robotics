@@ -23,11 +23,10 @@ One call to `env.step(action)` can advance the simulator ten times.
 `GymnasiumRecorder` captures all ten poses and gives your policy the
 original observation, reward, termination flags and info.
 
-This feature is available from the source checkout after 0.1.0a3.
-From the repository root, use a Python 3.11+ virtual environment.
+Start in an empty directory with a Python 3.11+ virtual environment.
 
 ```sh
-python -m pip install '.[gymnasium]'
+python -m pip install 'faultline-robotics[gymnasium]==0.1.0a4'
 faultline-robotics init --example gymnasium
 python gymnasium_buttons.py runs/gymnasium
 ```
@@ -155,7 +154,7 @@ In an environment that already runs robosuite 1.4.0, copy the
 current directory.
 
 ```sh
-python -m pip install faultline-robotics==0.1.0a3
+python -m pip install faultline-robotics==0.1.0a4
 faultline-robotics init --example robosuite
 python robosuite_reach.py runs/robosuite
 ```
@@ -181,13 +180,12 @@ different physics loop, [record each integration directly](#adapt-the-file-to-yo
 
 ### Place a can without disturbing the groceries
 
-The [PickPlace example](../src/faultline_robotics/robosuite_pickplace.py)
-is available from this checkout after 0.1.0a3. In an environment that
-already runs robosuite 1.4.0 and MuJoCo 3.3.7, install Faultline from
-the repository root with `python -m pip install .`. Then run these commands
-in a new working directory.
+Run the [PickPlace example](../src/faultline_robotics/robosuite_pickplace.py)
+in an environment that already runs robosuite 1.4.0 and MuJoCo 3.3.7.
+Start in a new working directory.
 
 ```sh
+python -m pip install faultline-robotics==0.1.0a4
 faultline-robotics init --example pickplace
 python robosuite_pickplace.py runs/pickplace
 ```
@@ -230,7 +228,7 @@ If you ran [Test your own policy](../README.md#test-your-own-policy), open
 use an empty directory in your activated Python 3.11+ environment.
 
 ```sh
-python -m pip install 'faultline-robotics[sim]==0.1.0a3'
+python -m pip install 'faultline-robotics[sim]==0.1.0a4'
 faultline-robotics init
 python mujoco_pair.py runs/route
 ```
@@ -330,7 +328,7 @@ you need in `observe` without advancing time.
 ## Run a batch of fresh tabletop trials
 
 ```sh
-python -m pip install 'faultline-robotics[sim]==0.1.0a3'
+python -m pip install 'faultline-robotics[sim]==0.1.0a4'
 faultline-robotics sweep bump clean runs/batch --trials 10 --seed 0
 ```
 

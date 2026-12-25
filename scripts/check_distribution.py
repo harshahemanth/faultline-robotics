@@ -142,7 +142,7 @@ def check_install(artifact: Path) -> None:
         print(f"Verified {artifact.name}", flush=True)
 
 
-def quickstart_commands() -> tuple[str, str, str]:
+def quickstart_commands() -> tuple[str, str, str, str]:
     """Run only the documented, reviewed commands. Check the guides for drift."""
     demo = (
         "python3 -m venv .venv\n"
@@ -164,9 +164,12 @@ def quickstart_commands() -> tuple[str, str, str]:
         f"{DIST} init --example robosuite\n"
         "python robosuite_reach.py runs/robosuite"
     )
-    pickplace = f"{DIST} init --example pickplace\npython robosuite_pickplace.py runs/pickplace"
+    pickplace = (
+        f"python -m pip install {DIST}=={VERSION}\n"
+        f"{DIST} init --example pickplace\npython robosuite_pickplace.py runs/pickplace"
+    )
     gymnasium = (
-        "python -m pip install '.[gymnasium]'\n"
+        f"python -m pip install '{DIST}[gymnasium]=={VERSION}'\n"
         f"{DIST} init --example gymnasium\npython gymnasium_buttons.py runs/gymnasium"
     )
     checks = tuple(
@@ -174,15 +177,15 @@ def quickstart_commands() -> tuple[str, str, str]:
         for baseline, candidate, output, _, _ in COMPARISONS
     )
     for filename, blocks in (
-        ("README.md", (demo, route, drawer, *checks)),
-        ("PYPI.md", (demo, route, dashboard, drawer, *checks)),
+        ("README.md", (demo, gymnasium, route, drawer, *checks)),
+        ("PYPI.md", (demo, gymnasium, route, dashboard, drawer, *checks)),
         ("docs/tasks.md", (drawer,)),
         ("docs/integrations.md", (route, panda, pickplace, gymnasium)),
     ):
         page = (ROOT / filename).read_text(encoding="utf-8")
         for block in blocks:
             assert f"```sh\n{block}\n```" in page, f"Update the quickstart in {filename}"
-    return demo, route, drawer
+    return demo, route, drawer, gymnasium
 
 
 def check_comparisons(work: Path, cli: Path, env: dict[str, str]) -> None:
@@ -205,9 +208,44 @@ def check_comparisons(work: Path, cli: Path, env: dict[str, str]) -> None:
         assert (work / output / "index.html").is_file()
 
 
+def check_gymnasium(work: Path, cli: Path, env: dict[str, str]) -> None:
+    """Verify the intentional failure from the installed example and its inverse."""
+    runs = work / "runs/gymnasium"
+    report = runs / "report"
+    result = json.loads((report / "comparison.json").read_text())
+    assert result["verdict"] == "FAIL" and result["counts"]["regressed"] == 1
+    assert (report / "index.html").is_file()
+    case = result["cases"][0]
+    for side, step in (("baseline", 20), ("candidate", 10)):
+        data = case[side]
+        assert data["completion"] == "PASS"
+        assert data["planned_samples"] == 31 and data["samples"] == step + 1
+        assert data["end"] == {
+            "step": step,
+            "terminated": True,
+            "truncated": False,
+            "success": True,
+        }
+    shortcut = case["candidate"]
+    assert shortcut["first_observed"]["step"] == 3
+    assert shortcut["first_observed"]["body"] == "cancel"
+    assert shortcut["last_mm"] < 3 < shortcut["peak_mm"]
+    reverse = subprocess.run(
+        [cli, "compare", runs / "candidate", runs / "baseline", "--json"],
+        cwd=work,
+        env=env,
+        check=True,
+        capture_output=True,
+        text=True,
+    )
+    fixed = json.loads(reverse.stdout)
+    assert fixed["verdict"] == "PASS" and fixed["counts"]["improved"] == 1
+    print("Verified Gymnasium early endings, the step 3 violation and the reverse comparison.")
+
+
 def check_quickstart(wheel: Path) -> None:
     """Resolve the exact install by name against this wheel, even before publication."""
-    demo, route, drawer = quickstart_commands()
+    demo, route, drawer, gymnasium = quickstart_commands()
     with tempfile.TemporaryDirectory() as temp:
         folder = Path(temp)
         wheels = folder / "wheels"
@@ -223,7 +261,7 @@ def check_quickstart(wheel: Path) -> None:
                 "--only-binary=:all:",
                 "--dest",
                 str(wheels),
-                f"{wheel}[sim]",
+                f"{wheel}[sim,gymnasium]",
             ],
             check=True,
             cwd=folder,
@@ -235,7 +273,20 @@ def check_quickstart(wheel: Path) -> None:
         work = folder / "empty"
         work.mkdir()
         subprocess.run(
-            ["bash", "-euc", f"{demo}\n{route}\n{drawer}\npython -m pip check"],
+            ["bash", "-euc", demo],
+            cwd=work,
+            env=env,
+            check=True,
+        )
+        activate = "source .venv/bin/activate"
+        # Exercise the gymnasium extra before the sim extra can supply MuJoCo.
+        buttons = subprocess.run(
+            ["bash", "-euc", f"{activate}\n{gymnasium}"], cwd=work, env=env
+        )
+        assert buttons.returncode == 1, buttons
+        check_gymnasium(work, work / ".venv/bin" / DIST, env)
+        subprocess.run(
+            ["bash", "-euc", f"{activate}\n{route}\n{drawer}\npython -m pip check"],
             cwd=work,
             env=env,
             check=True,

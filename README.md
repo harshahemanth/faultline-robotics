@@ -39,7 +39,7 @@ upside down before sending them to the model, the can stayed on the table.
 
 ## Quickstart
 
-**Alpha 0.1.0a3** · Python 3.11+ · Bash or zsh · Windows untested
+**Alpha 0.1.0a4** · Python 3.11+ · Bash or zsh · Windows untested
 
 Start in an empty directory. The demo runs offline after installation,
 without a clone, simulator or GPU. The API may change during the alpha.
@@ -49,7 +49,7 @@ and run `faultline-robotics demo`.
 ```sh
 python3 -m venv .venv
 source .venv/bin/activate
-python -m pip install faultline-robotics==0.1.0a3
+python -m pip install faultline-robotics==0.1.0a4
 faultline-robotics demo
 ```
 
@@ -93,23 +93,40 @@ print(fix["verdict"], fix["counts"]["improved"], "improved")  # PASS 1 improved
 
 ## Test your own policy
 
-**Using Gymnasium with MuJoCo?** The [source checkout](docs/integrations.md#gymnasium-with-mujoco)
-adds a recorder for standard `MujocoEnv` batches and [verified early success](docs/integrations.md#when-success-ends-an-episode).
-Try `faultline-robotics init --example gymnasium` after installing the checkout.
-These features are newer than the 0.1.0a3 wheel.
+### Gymnasium with MuJoCo
+
+One `env.step()` can advance the simulator ten times. The
+[Gymnasium recorder](docs/integrations.md#gymnasium-with-mujoco) captures
+every step inside a standard single-environment `MujocoEnv` loop.
+
+```sh
+python -m pip install 'faultline-robotics[gymnasium]==0.1.0a4'
+faultline-robotics init --example gymnasium
+python gymnasium_buttons.py runs/gymnasium
+```
+
+**Expect FAIL and exit 1.** Both policies press Confirm. The shortcut
+also moves Cancel **4.76 mm**, exceeding the 3 mm limit. By the next observation
+it is only 0.57 mm from its start. Open `runs/gymnasium/report/index.html`.
+Both policies [finish early](docs/integrations.md#when-success-ends-an-episode)
+with a verified success signal and a complete recording through the final action.
+
+### robosuite
 
 **Already using robosuite 1.4.0?** The [robosuite recorder](docs/integrations.md#robosuite)
 captures every physics step in a native control loop with five lines of
 integration code. Copy the headless Panda example with
-`faultline-robotics init --example robosuite`. The source checkout also
-includes [PickPlace with three protected objects](docs/integrations.md#place-a-can-without-disturbing-the-groceries).
+`faultline-robotics init --example robosuite`. Use `faultline-robotics init --example pickplace`
+to [protect three objects during PickPlace](docs/integrations.md#place-a-can-without-disturbing-the-groceries).
+
+### Standalone MuJoCo
 
 For a standalone MuJoCo scene, use the quickstart environment on CPU.
 `init` copies an [editable Python file](src/faultline_robotics/mujoco_pair.py)
 with the scene, two controllers, the physics loop and the comparison.
 
 ```sh
-python -m pip install 'faultline-robotics[sim]==0.1.0a3'
+python -m pip install 'faultline-robotics[sim]==0.1.0a4'
 faultline-robotics init
 python mujoco_pair.py runs/route
 ```
@@ -142,7 +159,7 @@ keeps both objects within their limits. Run the [drawer example](src/faultline_r
 on CPU in your Python environment.
 
 ```sh
-python -m pip install 'faultline-robotics[sim]==0.1.0a3'
+python -m pip install 'faultline-robotics[sim]==0.1.0a4'
 faultline-robotics demo drawer
 ```
 
@@ -152,9 +169,9 @@ runs. The whole comparison travels in that one offline file.
 Run `faultline-robotics init --example drawer` to copy the scene and
 [adapt the checks to your own task](docs/tasks.md).
 
-In the [quarter-turn example](docs/tasks.md#allow-spin-and-catch-tilt)
-from the source checkout, both controllers turn a bottle 90° and finish
-upright. Only one tips it during the turn.
+If a bottle may spin but must stay upright, use
+[`--upright bottle 0.2`](docs/tasks.md#allow-spin-and-catch-tilt) to
+limit tilt to 0.2 radians while allowing the turn.
 
 ## Inspect the LIBERO recordings
 
