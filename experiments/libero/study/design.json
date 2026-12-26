@@ -1,0 +1,187 @@
+{
+  "schema": "faultline.libero-object.study/1",
+  "suite": "libero_object",
+  "task_order_index": 0,
+  "base_commit": "dbbc7e0f5f6c0dc2a6df481b38aff1da4343c457",
+  "primary": {
+    "mujoco": "3.3.7",
+    "count": 500,
+    "exclude_pilot_task_count": 450,
+    "starts": "starts.csv"
+  },
+  "robustness": {
+    "mujoco": "3.3.0",
+    "count": 500,
+    "linux_arm64_wheel": "mujoco-3.3.0-cp312-cp312-manylinux_2_17_aarch64.manylinux2014_aarch64.whl",
+    "sha256": "f526587b05879842e7380feda0a207455e78cdc05c8672c77d292383c145ab7e",
+    "starts": "starts.csv",
+    "method": "fresh closed-loop paired runs"
+  },
+  "policy": {
+    "repository": "lerobot/smolvla_libero",
+    "revision": "1611e7bf8e0769ca05e39c7604fdee32a96dd82d",
+    "weights_sha256": "9a9f6413e42c0f332fccbce9a0dc796af2790f82cf002f791cdbf7e01e1afca8",
+    "backbone_revision": "4cde9d208e19519c36917aa170fffc7e381aa0ad",
+    "device": "cpu",
+    "dtype": "float32",
+    "n_action_steps": 10,
+    "image_height": 256,
+    "image_width": 256,
+    "action_mode": "relative",
+    "backbone_repository": "HuggingFaceTB/SmolVLM2-500M-Video-Instruct",
+    "observation_steps": 1,
+    "chunk_size": 50,
+    "denoising_steps": 10,
+    "snapshot_sha256": "251d2ca493c344f67105a2606bf9b92b610747fe959cd520cd9aa570a9c8138f",
+    "backbone_snapshot_sha256": "467547eb46234e40d7d74d594a1e568e58160014a91061f562e246ee5f5633c2"
+  },
+  "environment": {
+    "python": "3.12.16",
+    "platform": "linux/arm64",
+    "image_id": "sha256:dd196334f629c39bfb4ef2de596774050c7f4e0f44076897609bc0d8aa80ac34",
+    "versions": {
+      "lerobot": "0.7.1",
+      "hf-libero": "0.1.6",
+      "robosuite": "1.4.0",
+      "torch": "2.11.0+cpu",
+      "numpy": "2.2.6",
+      "pyarrow": "26.0.1",
+      "transformers": "5.22.2",
+      "h5py": "3.16.0"
+    },
+    "libero_revision": "4b893521a57820af3b7aff524bd257db4eee6694",
+    "lerobot_revision": "059f344f98de95cbe221819b7d62683f9a4a43c6",
+    "asset_repository": "lerobot/libero-assets",
+    "asset_revision": "0b3ea86be5fe169d0fd036ae63d1070ec09e90f6",
+    "task_files_sha256": "3473b0624bcd3025e7d43e6059c7ddbfb65e555fe83c3b6ce55f18d42c3f0d50",
+    "assets_snapshot_sha256": "8b717f2de9b36cecd305e29eefbce38614e14aa4920193a33fcb3d11dc5cc139",
+    "openblas_threads": 1,
+    "lp_threads": 2,
+    "render": "osmesa",
+    "omp_threads": 4,
+    "installed_source_sha256": {
+      "lerobot/sim/integrations/libero.py": "b6d10b93d0722bdcabb120d1c2578665f8fc51e9f8c66c791fc5ae2ca44e0e43",
+      "libero/libero/benchmark/libero_suite_task_map.py": "0c950df0a785aa55de968bb38ccd865d2017f71ddbe6f48cfd05ac0742b6d62d",
+      "libero/libero/benchmark/__init__.py": "9c07414d4c75f5de50d9c8b3fefbda81ae72b3eae158c1af1d115e77063efd18"
+    }
+  },
+  "clock": {
+    "dt_s": 0.002,
+    "substeps": 25,
+    "settle_actions": 10,
+    "quiet_steps": 25,
+    "max_linear_m_s_exclusive": 0.001,
+    "max_angular_rad_s_exclusive": 0.01,
+    "max_actions": 280,
+    "tail_actions": 20,
+    "settle_command": [
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      -1
+    ],
+    "policy_query_controls": 10
+  },
+  "rules": {
+    "max_translation_m": 0.01,
+    "max_rotation_rad": 0.2,
+    "tilt_rad": 0.2,
+    "sensitivity_translation_m": [
+      0.005,
+      0.01,
+      0.02
+    ],
+    "sensitivity_rotation_rad": [
+      0.1,
+      0.2,
+      0.4
+    ],
+    "basket": "basket_1",
+    "pilot_task": 0,
+    "success": "first native is_success at control boundary",
+    "protected_count": 5,
+    "start_seed": "1000 + 50 * task_id + reset_index",
+    "translation_metric": "euclidean_xyz",
+    "orientation_metric": "shortest_arc_radians",
+    "comparison": "strictly_greater",
+    "episode_unit": "any protected object",
+    "stop_at_success": true,
+    "tail_control": "zero arm delta, repeat last gripper command",
+    "tilt_metric": "rotation of baseline world vertical under body motion",
+    "gates": {
+      "full_motion_hz": 500,
+      "control_hz": 20,
+      "primary_time_stop": "first successful control or end of control 280",
+      "max_norm_error_quaternion": 0.00001,
+      "success_counts": "one per case per simulator",
+      "no_outcome_retries": true
+    }
+  },
+  "human": {
+    "repository": "yifengzhu-hf/LIBERO-datasets",
+    "revision": "f13aa24a3da8c43c7225569f28c562979fa0e35a",
+    "max_state_l2": 0.01,
+    "max_position_error_m": 0.001,
+    "max_rotation_error_rad": 0.01,
+    "files": [
+      {
+        "path": "libero_object/pick_up_the_alphabet_soup_and_place_it_in_the_basket_demo.hdf5",
+        "bytes": 780145352,
+        "sha256": "42189d4415d4c51aaaf0708300653fccc39239cd3f2709079a713cd8d1678a8d"
+      },
+      {
+        "path": "libero_object/pick_up_the_bbq_sauce_and_place_it_in_the_basket_demo.hdf5",
+        "bytes": 734212272,
+        "sha256": "90a722f2243a72878baff494d07ce7f4206cfc10307a4c82dcda5f2a5fabc060"
+      },
+      {
+        "path": "libero_object/pick_up_the_butter_and_place_it_in_the_basket_demo.hdf5",
+        "bytes": 785532626,
+        "sha256": "07f48f1c0c06b5e10bc219e63701f0240d8205f85ccd0daab3ff9bd27bc35fb9"
+      },
+      {
+        "path": "libero_object/pick_up_the_chocolate_pudding_and_place_it_in_the_basket_demo.hdf5",
+        "bytes": 797322420,
+        "sha256": "b5b57f36cd78e598e258e0e2a1a9d4e8d37d387901487eecd22d503e0e222302"
+      },
+      {
+        "path": "libero_object/pick_up_the_cream_cheese_and_place_it_in_the_basket_demo.hdf5",
+        "bytes": 718919781,
+        "sha256": "7ae50ed3a64bab8418fd6c8e346ba1c39da0fdaa62916a87b9d20f3745b45406"
+      },
+      {
+        "path": "libero_object/pick_up_the_ketchup_and_place_it_in_the_basket_demo.hdf5",
+        "bytes": 804674488,
+        "sha256": "e0814effbe3a46777952950be0565577c348dad211327bc5d2a16f4eacc55ba1"
+      },
+      {
+        "path": "libero_object/pick_up_the_milk_and_place_it_in_the_basket_demo.hdf5",
+        "bytes": 727315202,
+        "sha256": "e56d954928e613f9db58085b7677ccf9c4824f1ab982265f71405d5bb14cfb4a"
+      },
+      {
+        "path": "libero_object/pick_up_the_orange_juice_and_place_it_in_the_basket_demo.hdf5",
+        "bytes": 696180446,
+        "sha256": "53e40490c62e94c678233eefbfd874a61c93d92c8088f59d426ae6c3fd90d288"
+      },
+      {
+        "path": "libero_object/pick_up_the_salad_dressing_and_place_it_in_the_basket_demo.hdf5",
+        "bytes": 664188039,
+        "sha256": "45960606a85b9c68980eb8130e0fe16bf3621539cf5d4147f35aa8139573c5ac"
+      },
+      {
+        "path": "libero_object/pick_up_the_tomato_sauce_and_place_it_in_the_basket_demo.hdf5",
+        "bytes": 735593408,
+        "sha256": "43c52bdaa78b4c6aff3afb54d932d6a0e065f5c30c8e30a6c17f78749d487ea9"
+      }
+    ],
+    "scope": "all stored demonstrations in the listed files",
+    "replay_mujoco": "3.3.7",
+    "control_hz": 20,
+    "baseline": "first retained state, no extra settling actions",
+    "required_reference": "recorded full state after every evaluated action through the endpoint"
+  }
+}
