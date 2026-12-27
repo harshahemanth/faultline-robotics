@@ -33,8 +33,9 @@
     tilt_rad: {title:"Tilt", ...angular}
   };
   const checkName = check => check.name ?? check.body;
+  const builtin = check => check.version?.startsWith("faultline.mj/1:");
   const checkTitle = check => check.rule === "predicate" ? "Condition" :
-    check.rule === "maximum" ? "Maximum" : motionMetrics[check.rule].title;
+    check.rule === "maximum" ? (builtin(check) ? "Peak across steps" : "Maximum") : motionMetrics[check.rule].title;
   function metricFor(check, before) {
     if (check.rule === "predicate") {
       return {title:"Condition", scale:1, predicate:true, unit:"state", units:"pass or fail",
@@ -47,7 +48,7 @@
       let digits = 4;
       while (digits < 17 && crossings.some(value =>
         value.toPrecision(digits) === check.limit.toPrecision(digits))) digits++;
-      return {title:"Maximum", scale:1, unit, units:unit, measured:true,
+      return {title:checkTitle(check), scale:1, unit, units:unit, measured:true,
         format:value => value == null ? "—" : Number(value.toPrecision(digits)) + " " + unit};
     }
     const metric = motionMetrics[check.rule];
@@ -490,7 +491,7 @@
       }
       if (metric.measured && first) reading.textContent += " · Measured " + format(first.value);
       if (check.name) {
-        reading.textContent += check.version?.startsWith("faultline.mj/1:")
+        reading.textContent += builtin(check)
           ? " · MuJoCo measurement v1" : " · Rule version " + check.version;
       }
       if (check.rule === "tilt_rad" && check.local_up) {

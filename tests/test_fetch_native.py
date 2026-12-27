@@ -83,7 +83,7 @@ def test_fetch_push_matches_every_substep_and_preserves_native_transitions(tmp_p
         )
         finger = Rule("finger", "1", 1.0, "m")
         speed = max_joint_speed(ELBOW, rad_s=1000)
-        columns = (fetch_push.FORCE, largest, finger, speed)
+        columns = (fetch_push.TOTAL_FORCE, largest, finger, speed)
         task = Task(steps=901, control_interval=20, completion_id="goal", rules=columns)
         recorder = GymnasiumRecorder(
             env,
@@ -144,14 +144,24 @@ def test_fetch_example_blocks_the_fast_push_after_both_placements(tmp_path, caps
         result = score(trace)
         assert trace.samples.num_rows == 901
         assert result.completion == "PASS" and result.constraint == verdict
-        assert result.checks[0].name == fetch_push.FORCE.name
+        checks = {check.name: check for check in result.checks}
+        assert checks[fetch_push.TOTAL_FORCE.name].outcome == verdict
+        assert checks[fetch_push.SINGLE_CONTACT.name].outcome == "PASS"
     assert "Normal force" in (output / "report/index.html").read_text()
+    walkthrough = capsys.readouterr().out
+    assert "Sum FAIL" in walkthrough and walkthrough.count("Largest contact PASS") == 2
     # inspect only displays a result. compare is the gate.
     assert main(["inspect", str(output / "fast")]) == 0
+    inspected = capsys.readouterr().out
+    assert "Normal force (sum)" in inspected and "Normal force (max)" in inspected
+    assert inspected.count("Peak ") == 2 and "faultline.mj/1:" not in inspected
     assert main(["compare", str(output / "gentle"), str(output / "fast")]) == 1
     terminal = capsys.readouterr().out
     assert "N > 800 N" in terminal and "faultline.mj/1:" not in terminal
-    assert report["cases"][0]["candidate"]["checks"][0]["version"] == fetch_push.FORCE.version
+    assert {c["version"] for c in report["cases"][0]["candidate"]["checks"]} == {
+        fetch_push.TOTAL_FORCE.version,
+        fetch_push.SINGLE_CONTACT.version,
+    }
 
 
 def make_recorder(env, *, steps=21, interval=20, completed=lambda _: True, inputs=None):
@@ -161,7 +171,7 @@ def make_recorder(env, *, steps=21, interval=20, completed=lambda _: True, input
             steps=steps,
             control_interval=interval,
             completion_id="test",
-            rules=(fetch_push.FORCE,),
+            rules=(fetch_push.TOTAL_FORCE,),
         ),
         completed=completed,
         policy_id="test",

@@ -94,7 +94,9 @@ python fetch_push.py runs/fetch
 
 Open `runs/fetch/report/index.html`. Both runs should reach the goal.
 In our MuJoCo 3.3.7 run the gentle push peaked at **462.3 N** and the fast
-push reached **1,051.1 N at step 447**. Checking only the 25 Hz action
+push reached **1,051.1 N at step 447**. Select **Normal force (max)**
+in the report. The largest single contact during the fast push peaked at
+**666.1 N**, so only the sum exceeded 800 N. Checking only the 25 Hz action
 boundaries would have shown zero gripper-to-block force on the fast run.
 These values depend on the simulator. We chose seed 4 and the 800 N limit
 to illustrate a regression. They do not establish a safe load for hardware.

@@ -11,7 +11,10 @@ from faultline_robotics import GymnasiumRecorder, Task, compare, max_contact_for
 # A scripted test case. The limit was chosen to illustrate a regression in
 # simulation. Choose your own threshold and starts for a real evaluation.
 SEED = 4
-FORCE = max_contact_force("robot0:gripper_link", "object0", newtons=800, aggregation="sum")
+TOTAL_FORCE = max_contact_force("robot0:gripper_link", "object0", newtons=800)
+SINGLE_CONTACT = max_contact_force(
+    "robot0:gripper_link", "object0", newtons=800, aggregation="max"
+)
 
 
 def start(env):
@@ -68,8 +71,8 @@ def record(output, policy, push_speed):
             steps=1 + 45 * base.n_substeps,
             dt=float(base.model.opt.timestep),
             control_interval=base.n_substeps,
-            completion_id="FetchPush-v4-goal-v1",
-            rules=(FORCE,),
+            completion_id=f"FetchPush-v4 · Block within {limit * 100:g} cm of goal · v1",
+            rules=(TOTAL_FORCE, SINGLE_CONTACT),
         )
         recorder = GymnasiumRecorder(
             env,
@@ -91,25 +94,31 @@ def run(output: Path) -> int:
     output.mkdir(parents=True, exist_ok=False)
     for name, speed in (("gentle", 0.25), ("fast", 1.0)):
         report = record(output, name, speed)
-        peak = "unknown"
-        if report.checks and report.checks[0].peak is not None:
-            force = report.checks[0]
-            peak = f"{force.peak:.1f} N at step {force.peak_step}"
-        print(
-            f"{name}  |  Task {report.completion}  |  Force {report.constraint}  |  Peak {peak}"
-        )
+        print(f"{name}  |  Task {report.completion}  |  Force {report.constraint}")
+        checks = {check.name: check for check in report.checks}
+        for label, rule in (("Sum", TOTAL_FORCE), ("Largest contact", SINGLE_CONTACT)):
+            force = checks.get(rule.name)
+            if force is None or force.peak is None:
+                print(f"  {label}  |  Peak unknown")
+            else:
+                print(
+                    f"  {label} {force.outcome}  |  Peak {force.peak:.1f} N at step {force.peak_step}"
+                )
     change = compare(output / "gentle", output / "fast")
     save_report(change, output / "report")
     print(f"Comparison {change['verdict']}  |  Open {output / 'report/index.html'}")
     if change["verdict"] == "INSUFFICIENT_DATA":
         return 2
     case = change["cases"][0]
-    # The example succeeds when both controllers finish and the force check blocks the fast one.
+    # Both pushes reach the goal. Only the summed load should block the fast one.
+    failed = {
+        check["name"] for check in case["candidate"]["checks"] if check["outcome"] == "FAIL"
+    }
     return (
         0
         if (
             case["baseline"]["verdict"] == case["candidate"]["completion"] == "PASS"
-            and case["candidate"]["constraint"] == "FAIL"
+            and failed == {TOTAL_FORCE.name}
         )
         else 1
     )

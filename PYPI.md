@@ -84,7 +84,8 @@ Open `runs/fetch/report/index.html`. Both controllers should reach the
 goal. The faster push exceeds the example limit of 800 N. The script exits
 0 when it reproduces this expected failure. The force check adds the
 normal forces between the gripper and block at each physics step.
-Choose `aggregation="max"` to limit the largest single contact instead.
+Select **Normal force (max)** in the report to see how the largest
+single contact stayed under the same limit.
 
 ### Custom checks
 

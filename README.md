@@ -133,8 +133,10 @@ faultline-robotics init --example fetch
 python fetch_push.py runs/fetch
 ```
 
-Open **`runs/fetch/report/index.html`**. The comparison should fail.
-The example exits 0 when it reproduces that regression.
+Open **`runs/fetch/report/index.html`**. Select **Normal force (sum)**
+and **Normal force (max)** to see why the combined load fails even though
+every individual contact passes. The example exits 0 when it reproduces
+that regression.
 [See how the recorder captures all 20 physics steps per action](docs/integrations.md#fetchpush-v4).
 
 ### Gymnasium with MuJoCo

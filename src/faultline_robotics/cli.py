@@ -368,12 +368,14 @@ def main(argv=None) -> int:
                 if isinstance(check, RuleCheck):
                     if check.limit is not None:
                         detail += f" (limit {check.limit:g} {check.unit})"
-                    revision = (
-                        "built-in v1"
-                        if is_measurement_version(check.version)
-                        else check.version
-                    )
-                    print(f"  {check.name} [{revision}] {check.rule}  {check.outcome}{detail}")
+                    label = f"{check.name} [{check.version}] {check.rule}"
+                    if is_measurement_version(check.version):
+                        label = check.name
+                        if check.peak is not None:
+                            detail += (
+                                f"  Peak {check.peak:g} {check.unit} at step {check.peak_step}"
+                            )
+                    print(f"  {label}  {check.outcome}{detail}")
                     continue
                 if check.rule == "tilt_rad":
                     detail += f" (limit {check.limit:.6g} rad, local +Z against world +Z)"
