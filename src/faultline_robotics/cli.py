@@ -45,6 +45,7 @@ def main(argv=None) -> int:
         "robosuite": "robosuite_reach.py",
         "pickplace": "robosuite_pickplace.py",
         "gymnasium": "gymnasium_buttons.py",
+        "fetch": "fetch_push.py",
         "follow-up": "mujoco_follow_up.py",
         "rules": "custom_rules.py",
     }
@@ -56,6 +57,7 @@ def main(argv=None) -> int:
         "In robosuite 1.4.0 or 1.5.2, choose robosuite for a Panda reach or pickplace to "
         "move a can while protecting three other objects. Choose gymnasium "
         "to record a MuJoCo task with ten physics steps per action and early success. "
+        "Choose fetch to compare gripper forces in FetchPush-v4. "
         "Choose rules to test a button interlock and speed. "
         "Choose follow-up to check whether a slider stays in its goal after the motor stops.",
     )
@@ -183,6 +185,10 @@ def main(argv=None) -> int:
             elif args.example == "gymnasium":
                 print(
                     "Use Gymnasium with MuJoCo. Expect exit 1 when the shortcut presses Cancel."
+                )
+            elif args.example == "fetch":
+                print(
+                    "Use the fetch extra. Expect both pushes to finish and one to exceed 800 N."
                 )
             elif args.example == "rules":
                 print(

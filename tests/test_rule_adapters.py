@@ -15,11 +15,20 @@ from faultline_robotics import (
     compare,
     custom_rules,
     evaluate_mujoco,
+    fetch_push,
     load,
     score,
 )
 from faultline_robotics.cli import main
 from faultline_robotics.gymnasium_buttons import confirmed, make_env
+
+
+def test_fetch_example_can_be_copied_with_only_the_base_package(tmp_path, monkeypatch, capsys):
+    monkeypatch.chdir(tmp_path)
+    assert main(["init", "--example", "fetch"]) == 0
+    assert (tmp_path / "fetch_push.py").read_bytes() == Path(fetch_push.__file__).read_bytes()
+    assert "python fetch_push.py runs/fetch" in capsys.readouterr().out
+    assert main(["init", "--example", "fetch"]) == 2
 
 
 def test_rules_example_can_be_copied_with_only_the_base_package(tmp_path, monkeypatch, capsys):

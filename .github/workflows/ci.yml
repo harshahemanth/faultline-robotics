@@ -75,6 +75,11 @@ jobs:
             extra: gymnasium
             packages: metaworld==3.1.2
             tests: tests/test_metaworld_native.py
+          - name: Native FetchPush-v4 on MuJoCo 3.3.7
+            suite: fetchpush-1.4.3
+            extra: fetch
+            packages: gymnasium==1.4.0 mujoco==3.3.7
+            tests: tests/test_fetch_native.py
     env:
       MUJOCO_GL: glx
     steps:

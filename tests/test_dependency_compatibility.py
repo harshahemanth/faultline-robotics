@@ -115,7 +115,7 @@ def test_simulator_matrix_has_a_guard_for_every_stack(native):
     job = workflow["jobs"]["simulator-native"]
     entries = job["strategy"]["matrix"]["include"]
     profiles = {row["suite"]: row for row in entries}
-    assert len(entries) == 4 and profiles.keys() == native.CASES.keys()
+    assert len(entries) == 5 and profiles.keys() == native.CASES.keys()
     for row in entries:
         assert all((ROOT / test).is_file() for test in row["tests"].split())
     for version in ("1.4.0", "1.5.2"):
@@ -126,6 +126,8 @@ def test_simulator_matrix_has_a_guard_for_every_stack(native):
     assert resolved["control"] == "resolved" and resolved["extra"] == "sim"
     assert resolved["packages"] == "robosuite==1.5.2"
     assert profiles["metaworld-3.1.2"]["extra"] == "gymnasium"
+    fetch = profiles["fetchpush-1.4.3"]
+    assert fetch["extra"] == "fetch" and "mujoco==3.3.7" in fetch["packages"].split()
 
 
 @pytest.mark.parametrize(
@@ -135,6 +137,7 @@ def test_simulator_matrix_has_a_guard_for_every_stack(native):
         ("robosuite-1.5.2", 5),
         ("robosuite-1.5.2-resolved", 4),
         ("metaworld-3.1.2", 7),
+        ("fetchpush-1.4.3", 4),
     ],
 )
 @pytest.mark.parametrize("problem", ["missing", "skipped", "error", "failure"])

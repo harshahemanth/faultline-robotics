@@ -12,6 +12,12 @@ PANDA_ROUTES = {
     for route in ("high-PASS", "low-FAIL")
 }
 CASES = {
+    "fetchpush-1.4.3": {
+        "test_fetch_push_matches_every_substep_and_preserves_native_transitions",
+        "test_fetch_example_blocks_the_fast_push_after_both_placements",
+        "test_fetch_goal_is_part_of_the_inferred_and_assigned_start",
+        "test_fetch_timeout_does_not_pad_missing_physics_steps",
+    },
     "robosuite-1.4.0": {f"{REACH}[high-PASS]", f"{REACH}[low-FAIL]", PICKPLACE},
     "robosuite-1.5.2": PANDA_ROUTES | {PICKPLACE},
     "robosuite-1.5.2-resolved": PANDA_ROUTES,

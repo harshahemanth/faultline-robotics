@@ -85,6 +85,9 @@ class PhysicsEpisode:
     def _attached(self) -> bool:
         raise NotImplementedError
 
+    def _matches_pose(self) -> bool:
+        return not self._recorder.settled or self._recorder._matches_last_pose()
+
     def _check_episode(self) -> None:
         from .sim import _valid
 
@@ -93,7 +96,7 @@ class PhysicsEpisode:
         if (
             not self._attached()
             or self._data.time != self._last_time
-            or (self._recorder.settled and not self._recorder._matches_last_pose())
+            or not self._matches_pose()
         ):
             self._failed = True
             raise RuntimeError(

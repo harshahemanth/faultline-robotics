@@ -47,6 +47,7 @@ dev = [
 ]
 sim = ["mujoco>=3.3,<4"]
 gymnasium = ["gymnasium[mujoco]>=0.29.1,<2", "mujoco>=3.3,<4"]
+fetch = ["gymnasium[mujoco]>=1.2,<2", "gymnasium-robotics==1.4.3", "mujoco>=3.3,<4"]
 mcp = ["mcp>=1.23,<2"]
 server = ["starlette>=0.49,<2", "uvicorn>=0.35,<1"]
 test = ["gymnasium[mujoco]>=0.29.1,<2", "httpx>=0.28,<1", "pillow>=11", "pytest>=8", "pyyaml>=6"]
@@ -96,5 +97,5 @@ module = ["faultline_robotics.trace", "faultline_robotics.scoring", "faultline_r
 disallow_untyped_defs = true
 
 [[tool.mypy.overrides]]
-module = ["mujoco.*", "pyarrow.*", "robosuite.*", "gymnasium.*"]
+module = ["mujoco.*", "pyarrow.*", "robosuite.*", "gymnasium.*", "gymnasium_robotics.*"]
 ignore_missing_imports = true
