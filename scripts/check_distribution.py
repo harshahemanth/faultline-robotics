@@ -2,6 +2,7 @@
 
 import json
 import os
+import re
 import subprocess
 import sys
 import tarfile
@@ -101,6 +102,16 @@ def check_archives(wheel: Path, source: Path) -> None:
             )
 
 
+def python_example(path: Path, heading: str) -> str:
+    """Select the one Python example under a named Markdown heading."""
+    sections = re.split(r"^#{2,6} ", path.read_text(encoding="utf-8"), flags=re.MULTILINE)
+    matches = [part for part in sections if part.startswith(heading + "\n")]
+    assert len(matches) == 1, f"Expected one '{heading}' section in {path}"
+    blocks = re.findall(r"^```python\n(.*?)^```$", matches[0], flags=re.MULTILINE | re.DOTALL)
+    assert len(blocks) == 1, f"Expected one Python example under '{heading}' in {path}"
+    return blocks[0]
+
+
 def check_install(artifact: Path) -> None:
     with tempfile.TemporaryDirectory() as temp:
         folder = Path(temp)
@@ -153,11 +164,12 @@ def check_install(artifact: Path) -> None:
         assert data["report"]["verdict"] == "FAIL"
         assert data["example"]["alternative"] == result
         for name in ("README.md", "PYPI.md"):
-            page = (ROOT / name).read_text(encoding="utf-8")
-            example = page.split("```python\n", 1)[1].split("```", 1)[0]
+            example = python_example(ROOT / name, "Verify the fix")
             assert run(python, "-I", "-c", example) == "FAIL 1 regressed\nPASS 1 improved"
-        rules = (ROOT / "docs/rules.md").read_text(encoding="utf-8")
-        example = rules.split("```python\n", 1)[1].split("```", 1)[0]
+        rules = ROOT / "docs/rules.md"
+        for heading in ("Joint speed and position", "Measure contact force"):
+            run(python, "-I", "-c", python_example(rules, heading))
+        example = python_example(rules, "Use your simulator")
         assert run(python, "-I", "-c", example) == "PASS FAIL 2"
         print(f"Verified {artifact.name}", flush=True)
 

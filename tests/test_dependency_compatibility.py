@@ -51,6 +51,27 @@ def test_archive_check_rejects_missing_or_relaxed_markers(monkeypatch):
             check_requirements(broken)
 
 
+def test_install_check_selects_the_scoring_example_by_heading(monkeypatch, capsys):
+    monkeypatch.syspath_prepend(str(ROOT / "scripts"))
+    from check_distribution import python_example
+
+    example = python_example(ROOT / "docs/rules.md", "Use your simulator")
+    exec(example, {})
+    assert capsys.readouterr().out.strip() == "PASS FAIL 2"
+
+
+@pytest.mark.parametrize("count", [0, 2])
+def test_install_check_rejects_missing_or_ambiguous_examples(tmp_path, monkeypatch, count):
+    monkeypatch.syspath_prepend(str(ROOT / "scripts"))
+    from check_distribution import python_example
+
+    guide = tmp_path / "guide.md"
+    block = "```python\nprint('example')\n```\n"
+    guide.write_text("## Scoring\n" + block * count + "### Other\n" + block)
+    with pytest.raises(AssertionError, match="one Python example"):
+        python_example(guide, "Scoring")
+
+
 @pytest.fixture
 def compatibility(monkeypatch):
     monkeypatch.syspath_prepend(str(ROOT / "scripts"))
