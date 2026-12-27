@@ -134,7 +134,7 @@ def test_simulator_matrix_has_a_guard_for_every_stack(native):
         ("robosuite-1.4.0", 3),
         ("robosuite-1.5.2", 5),
         ("robosuite-1.5.2-resolved", 4),
-        ("metaworld-3.1.2", 6),
+        ("metaworld-3.1.2", 7),
     ],
 )
 @pytest.mark.parametrize("problem", ["missing", "skipped", "error", "failure"])

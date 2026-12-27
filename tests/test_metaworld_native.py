@@ -1,9 +1,18 @@
-"""Exercise real Meta-World Reach v3 with and without termination on success."""
+"""Exercise native Meta-World Reach and Drawer Open with the Gymnasium recorder."""
 
 import numpy as np
 import pytest
 
-from faultline_robotics import EpisodeEnd, GymnasiumRecorder, MotionLimit, Task, load, score
+from faultline_robotics import (
+    EpisodeEnd,
+    GymnasiumRecorder,
+    MotionLimit,
+    Rule,
+    Task,
+    compare,
+    load,
+    score,
+)
 
 metaworld = pytest.importorskip("metaworld")
 mj = pytest.importorskip("mujoco")
@@ -71,3 +80,64 @@ def test_reach_success_requires_environment_termination(tmp_path, seed, terminat
     else:
         assert trace.end is None
         assert report.verdict == "INSUFFICIENT_DATA"
+
+
+def _drawer_run(path, pull):
+    from metaworld.policies.sawyer_drawer_open_v3_policy import SawyerDrawerOpenV3Policy
+
+    seed, max_actions = 7, 200
+    policy = SawyerDrawerOpenV3Policy()
+    with metaworld.make_mt_envs("drawer-open-v3", seed=seed, terminate_on_success=True) as env:
+        sim = env.unwrapped
+        env.reset(seed=seed)
+        for _ in range(100):
+            obs, _, terminated, truncated, _ = env.step(np.array([0.0, 0.0, 0.0, -1.0]))
+            assert not (terminated or truncated)
+        settled = np.max(np.abs(sim.data.qvel)) < 0.05
+        assert isinstance(settled, np.bool_) and settled
+        goal = sim.model.site("goal").pos.copy()
+
+        def opened(data):
+            # Meta-World measures the handle 16 cm in front of the drawer link.
+            handle = data.body("drawer_link").xpos - [0.0, 0.16, 0.0]
+            return np.linalg.norm(handle - goal) <= 0.03
+
+        speed = Rule("Drawer speed", "1", max_value=0.65, unit="m/s")
+        task = Task(
+            steps=1 + max_actions * sim.frame_skip,
+            dt=float(sim.model.opt.timestep),
+            control_interval=sim.frame_skip,
+            completion_id="open-within-3cm-v1",
+            early_success_key="success",
+            rules=(speed,),
+        )
+        recording = GymnasiumRecorder(
+            env,
+            task,
+            completed=opened,
+            settled=settled,
+            seed=seed,
+            policy_id=path.name,
+            readings={speed.name: lambda data: abs(data.joint("goal_slidey").qvel[0])},
+        )
+        for _ in range(max_actions):
+            action = policy.get_action(obs)
+            action[1] = max(action[1], -pull)
+            obs, _, terminated, truncated, info = recording.step(action)
+            if terminated or truncated:
+                break
+        assert terminated and not truncated and info["success"] == 1.0
+        result = recording.save(path)
+        assert result.completion == "PASS"
+        return result
+
+
+def test_drawer_speed_blocks_a_faster_pull_and_accepts_a_fresh_fix(tmp_path):
+    accepted, faster, corrected = (tmp_path / name for name in ("accepted", "faster", "fixed"))
+    assert _drawer_run(accepted, 0.25).verdict == "PASS"
+    failure = _drawer_run(faster, 1.0)
+    assert failure.constraint == "FAIL" and failure.first_observed.name == "Drawer speed"
+    assert _drawer_run(corrected, 0.35).verdict == "PASS"
+    assert compare(accepted, faster)["counts"]["regressed"] == 1
+    fixed = compare(faster, corrected)
+    assert fixed["verdict"] == "PASS" and fixed["counts"]["improved"] == 1

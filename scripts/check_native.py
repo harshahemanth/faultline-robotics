@@ -15,7 +15,8 @@ CASES = {
     "robosuite-1.4.0": {f"{REACH}[high-PASS]", f"{REACH}[low-FAIL]", PICKPLACE},
     "robosuite-1.5.2": PANDA_ROUTES | {PICKPLACE},
     "robosuite-1.5.2-resolved": PANDA_ROUTES,
-    "metaworld-3.1.2": {
+    "metaworld-3.1.2": {"test_drawer_speed_blocks_a_faster_pull_and_accepts_a_fresh_fix"}
+    | {
         f"test_reach_success_requires_environment_termination[{mode}-{seed}]"
         for mode in ("terminal", "manual")
         for seed in (7, 11, 19)

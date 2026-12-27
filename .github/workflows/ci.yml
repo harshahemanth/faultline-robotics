@@ -70,7 +70,7 @@ jobs:
             extra: sim
             packages: robosuite==1.5.2
             tests: tests/test_robosuite_native.py
-          - name: Native Meta-World 3.1.2 Reach
+          - name: Native Meta-World 3.1.2 Reach and Drawer Open
             suite: metaworld-3.1.2
             extra: gymnasium
             packages: metaworld==3.1.2

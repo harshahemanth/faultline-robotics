@@ -124,7 +124,8 @@ def test_failed_callback_restores_gymnasium_and_blocks_save(physics, tmp_path):
         assert not (tmp_path / "invalid").exists()
 
 
-def test_policy_loop_and_owned_mujoco_sampling_agree(physics, tmp_path):
+@pytest.mark.parametrize("settled", [True, np.bool_(True)], ids=["python", "numpy"])
+def test_policy_loop_and_owned_mujoco_sampling_agree(physics, tmp_path, settled):
     model = physics.MjModel.from_xml_string("""
     <mujoco>
       <option gravity="0 0 0"/>
@@ -149,7 +150,7 @@ def test_policy_loop_and_owned_mujoco_sampling_agree(physics, tmp_path):
     config = dict(
         completed=lambda d: d.qpos[0] > 0.01,
         seed=0,
-        settled=True,
+        settled=settled,
         readings={"no entry": clear, "speed": lambda d: abs(d.qvel[0])},
     )
     direct = physics.MjData(model)

@@ -15,6 +15,7 @@ holds an action over several physics steps, choose the recorder for its loop.
 | --- | --- |
 | Gymnasium with the standard MuJoCo loop | [GymnasiumRecorder](#gymnasium-with-mujoco) |
 | Meta-World Reach v3 | [Terminal success](#meta-world-reach) |
+| Meta-World Drawer Open v3 | [Measure joint speed in your loop](rules.md#add-a-rule-to-an-existing-gymnasium-loop) |
 | Live MuJoCo after reaching a goal | [First success and one-second follow-up](follow-up.md) |
 | Same controller on two builds | [Match simulator inputs](comparisons.md#compare-simulator-versions) |
 | Native robosuite 1.4.0 or 1.5.2 | [RobosuiteRecorder](#robosuite) |
@@ -66,6 +67,10 @@ and `steps=1 + max_actions * env.unwrapped.frame_skip`. Step zero is the
 settled start. The callback sees a separate MuJoCo state with current
 body poses, joint positions and velocities. Contacts and sensors are
 not refreshed on this copy.
+
+Use a single Python or NumPy boolean for `settled`. An array of per-joint
+results needs a single decision from your start check. A false result
+keeps the recording inconclusive.
 
 Use one caller and one recorder per episode. The adapter splits a single
 standard `MujocoEnv` batch, leaves the last step and postprocessing to

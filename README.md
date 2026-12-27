@@ -97,10 +97,10 @@ print(fix["verdict"], fix["counts"]["improved"], "improved")  # PASS 1 improved
 
 ## Test your own policy
 
-**Custom checks in the development checkout.** [Define a condition or a measured limit](docs/rules.md)
-for every physics step. The example tests a button interlock and a speed
-limit without tracking a separate object. This feature requires a source
-install from this branch.
+**Custom checks in the development checkout.** [Add a speed limit to an
+existing Gymnasium loop](docs/rules.md#add-a-rule-to-an-existing-gymnasium-loop)
+or [define a condition](docs/rules.md#use-your-simulator) at every physics
+step. This feature requires a source install from this branch.
 
 ### Gymnasium with MuJoCo
 

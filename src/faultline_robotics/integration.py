@@ -15,7 +15,17 @@ import numpy as np
 
 from .follow_up import FollowUp, FollowUpRecorder
 from .scoring import Report, score
-from .trace import EpisodeEnd, Reading, Recorder, Scenario, Task, TaskRecorder, load, save
+from .trace import (
+    EpisodeEnd,
+    Reading,
+    Recorder,
+    Scenario,
+    Task,
+    TaskRecorder,
+    _settled_flag,
+    load,
+    save,
+)
 
 if TYPE_CHECKING:
     import mujoco as mj
@@ -166,7 +176,7 @@ class MujocoRecorder:
         readings: Mapping[str, Callable[[mj.MjData], Reading]] | None = None,
         policy_id: str,
         seed: int,
-        settled: bool,
+        settled: bool | np.bool_,
         inputs: SimulationInputs | None = None,
         checkpoint_revision: str | None = None,
     ) -> None:
@@ -178,8 +188,7 @@ class MujocoRecorder:
             raise ValueError("Use MjData created from the supplied MuJoCo model")
         if not np.isclose(scenario.dt, model.opt.timestep, atol=1e-12, rtol=0):
             raise ValueError("Scenario timestep differs from MuJoCo")
-        if type(settled) is not bool:
-            raise ValueError("Specify whether the start settled")
+        settled = _settled_flag(settled)
         expected = (
             {rule.name for rule in scenario.rules} if isinstance(scenario, Task) else set()
         )

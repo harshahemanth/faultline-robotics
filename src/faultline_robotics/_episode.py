@@ -10,7 +10,7 @@ import numpy as np
 
 from .integration import MujocoRecorder, SimulationInputs
 from .scoring import Report
-from .trace import EpisodeEnd, Reading, Scenario, Task
+from .trace import EpisodeEnd, Reading, Scenario, Task, _settled_flag
 
 if TYPE_CHECKING:
     import mujoco as mj
@@ -45,7 +45,7 @@ class PhysicsEpisode:
         released: Callable[[mj.MjData], bool | None] | None,
         policy_id: str,
         seed: int,
-        settled: bool,
+        settled: bool | np.bool_,
         inputs: SimulationInputs | None = None,
         checkpoint_revision: str | None = None,
     ) -> None:
@@ -61,8 +61,7 @@ class PhysicsEpisode:
         self._horizon = scenario.steps - 1
         if self._horizon % self._interval:
             raise ValueError("Set steps to 1 + number of actions * control_interval")
-        if type(settled) is not bool:
-            raise ValueError("Specify whether the start settled")
+        settled = _settled_flag(settled)
         self._model = model
         self._data = data
         self._shadow = mj.MjData(model)

@@ -9,6 +9,8 @@ the press.
 
 These thresholds are examples for one simulated mechanism.
 
+Already have a Gymnasium loop? [Add a rule to your own policy](#add-a-rule-to-an-existing-gymnasium-loop).
+
 ## Run the example
 
 Custom rules require this development checkout. The released 0.1.0a6
@@ -38,6 +40,49 @@ faultline-robotics compare runs/rules/baseline runs/rules/shortcut
 ```sh
 faultline-robotics compare runs/rules/shortcut runs/rules/adjusted
 ```
+
+## Add a rule to an existing Gymnasium loop
+
+Use this checkout with the `gymnasium` extra. Keep your reset, settle
+check and policy. In [Meta-World Drawer Open](../tests/test_metaworld_native.py),
+all three controllers open the drawer. The faster controller exceeds
+our example limit of 0.65 m/s. The adjusted pull stays within it.
+
+After settling, `opened(data)` checks that the handle is within 3 cm of
+the goal. The environment uses `terminate_on_success=True` and reports
+`info["success"]`. Keep the same seed, action budget, rule and goal for
+each run. Change `policy_id` and use a fresh `output` directory.
+
+```diff
++from faultline_robotics import GymnasiumRecorder, Rule, Task
+
+ sim = env.unwrapped
++speed = Rule("Drawer speed", "1", max_value=0.65, unit="m/s")
++task = Task(steps=1 + max_actions * sim.frame_skip, dt=float(sim.model.opt.timestep),
++            control_interval=sim.frame_skip, completion_id="open-within-3cm-v1",
++            early_success_key="success", rules=(speed,))
++recording = GymnasiumRecorder(env, task, completed=opened, settled=settled,
++    seed=seed, policy_id=policy_id,
++    readings={speed.name: lambda data: abs(data.joint("goal_slidey").qvel[0])})
+ for _ in range(max_actions):
+     action = policy.get_action(obs)
+-    obs, reward, terminated, truncated, info = env.step(action)
++    obs, reward, terminated, truncated, info = recording.step(action)
+     if terminated or truncated:
+         break
++result = recording.save(output)
+```
+
+For your own task, replace the joint name, limit, units, success check
+and `completion_id`. Set `settled` from a single Python or NumPy boolean.
+A false start check leads to `INSUFFICIENT_DATA`. For a fixed-length task,
+omit `early_success_key` and run the full budget. See [early termination](integrations.md#when-success-ends-an-episode)
+for other ways an episode can end.
+
+If your output directories are `accepted`, `faster` and `corrected`, run
+`faultline-robotics compare accepted faster` to catch the regression
+(exit 1), then `faultline-robotics compare faster corrected` to verify
+the fix (exit 0).
 
 ## Use your simulator
 

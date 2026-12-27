@@ -14,6 +14,8 @@ from faultline_robotics import (
     Context,
     MotionLimit,
     Outcome,
+    Recorder,
+    Scenario,
     Task,
     TaskRecorder,
     compare,
@@ -33,6 +35,29 @@ STILL = ((0, 0, 0), (1, 0, 0, 0))
 MOVE = ((0.012, 0, 0), STILL[1])
 TIP = (STILL[0], (math.cos(0.3), 0, 0, math.sin(0.3)))
 UNKNOWN = Outcome.INSUFFICIENT_DATA
+
+
+@pytest.mark.parametrize("value", [True, False])
+def test_numpy_settle_checks_become_plain_booleans_only_when_recording(tmp_path, value):
+    settled = np.bool_(value)
+    scenario = Scenario(steps=11, goal=(0, 0, 0))
+    assert Recorder(scenario, settled=settled, source="test").finish().settled is value
+    trace = episode(settled=settled)
+    assert trace.settled is value
+    assert score(trace).verdict == ("PASS" if value else UNKNOWN)
+    save(trace, tmp_path / "run")
+    assert load(tmp_path / "run").settled is value
+    # The on-disk flag must still be a boolean, never a numeric success bit.
+    manifest = tmp_path / "run" / "manifest.json"
+    manifest.write_text(json.dumps({**json.loads(manifest.read_text()), "settled": int(value)}))
+    with pytest.raises(ValueError, match="Invalid trace metadata"):
+        load(tmp_path / "run")
+
+
+@pytest.mark.parametrize("value", [1, 0.0, "false", None, np.array(True), np.array([False])])
+def test_settle_input_rejects_non_boolean_values_before_capture(value):
+    with pytest.raises(ValueError, match="settled.*boolean"):
+        TaskRecorder(TASK, settled=value, source="test")
 
 
 def episode(*, task=TASK, poses=None, signals=None, steps=None, settled=True):

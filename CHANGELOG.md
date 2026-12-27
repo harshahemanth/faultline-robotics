@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Recorders accept a scalar NumPy boolean as `settled`. A failed start
+  check still blocks a pass. [The Meta-World integration](docs/rules.md#add-a-rule-to-an-existing-gymnasium-loop)
+  shows how to check a drawer's speed in an existing policy loop.
 - [Custom checks](docs/rules.md) record versioned predicates and numeric
   readings at every physics step in `faultline.trace/5`. Rescoring uses
   saved values without importing callbacks. Try `faultline-robotics init --example rules`

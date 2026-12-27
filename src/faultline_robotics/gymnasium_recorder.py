@@ -33,7 +33,7 @@ class GymnasiumRecorder(PhysicsEpisode):
         released: Callable[[mj.MjData], bool | None] | None = None,
         policy_id: str,
         seed: int,
-        settled: bool,
+        settled: bool | np.bool_,
         inputs: SimulationInputs | None = None,
         checkpoint_revision: str | None = None,
     ) -> None:

@@ -315,12 +315,19 @@ def _coords(value: Coordinates, size: int) -> list[float | None]:
     return [None if x is None else float(x) for x in value]
 
 
+def _settled_flag(value: bool | np.bool_) -> bool:
+    """Normalize simulator comparisons at capture time, never while loading a trace."""
+    if not isinstance(value, bool | np.bool_):
+        raise ValueError("settled must be one boolean from your start check (bool or np.bool_)")
+    return bool(value)
+
+
 class TaskRecorder:
     """Copy success, world poses and named rule readings at each physics step."""
 
-    def __init__(self, scenario: Task, *, settled: bool, source: str) -> None:
+    def __init__(self, scenario: Task, *, settled: bool | np.bool_, source: str) -> None:
         self.scenario = scenario
-        self.settled = settled
+        self.settled = _settled_flag(settled)
         self.source = source
         self._names = tuple(rule.body for rule in scenario.protected)
         self._success_step: int | None = None
@@ -392,9 +399,9 @@ def _finish(
 class Recorder:
     """Call once at the baseline and once after each physics integration."""
 
-    def __init__(self, scenario: Scenario, *, settled: bool, source: str) -> None:
+    def __init__(self, scenario: Scenario, *, settled: bool | np.bool_, source: str) -> None:
         self.scenario = scenario
-        self.settled = settled
+        self.settled = _settled_flag(settled)
         self.source = source
         self._rows: list[tuple[int | bool | float | None, ...]] = []
 
