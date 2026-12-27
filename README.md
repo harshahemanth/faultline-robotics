@@ -14,6 +14,7 @@
 </p>
 
 <p align="center">
+  <a href="https://harshahemanth.github.io/faultline-robotics/"><strong>Try the interactive demo</strong></a> &nbsp; | &nbsp;
   <a href="https://harshahemanth.github.io/faultline-research/libero-object/"><strong>Read the study</strong> · The robot scored 45 out of 50 twice. Six results changed.</a>
 </p>
 
