@@ -29,7 +29,8 @@ def apply_policy(data, scenario, offset):
     # Replace this scripted velocity controller with your observation and action code.
     waypoints = [(-0.07, offset, 0), (0.07, offset, 0), scenario.goal]
     waypoint = waypoints[min(int(data.time / 0.5), 2)]
-    position = data.body(scenario.target).xpos
+    # Read the free joint directly. Recording leaves live derived poses untouched.
+    position = data.joint("drive").qpos[:3]
     data.joint("drive").qvel[:3] = np.clip(12 * (waypoint - position), -0.5, 0.5)
 
 

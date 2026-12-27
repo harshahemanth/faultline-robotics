@@ -51,6 +51,8 @@ def test_compare_reports_the_new_transient_tilt(bottles, capsys):
     args = ["compare", "spin", "tip", "--gate", "regressions"]
     assert main(args) == 0  # Both already violate the full rotation rule.
     capsys.readouterr()
+    assert main([*args, *bottles]) == 1
+    assert "tilt 0.5 rad > 0.2 rad" in capsys.readouterr().out
     assert main([*args, *bottles, "--out", "report", "--json"]) == 1
     result = json.loads(capsys.readouterr().out)
     case = result["cases"][0]

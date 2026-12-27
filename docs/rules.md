@@ -19,7 +19,7 @@ in your virtual environment. If you're testing a source checkout, run
 command below.
 
 ```sh
-python -m pip install 'faultline-robotics[gymnasium]==0.1.0a7'
+python -m pip install 'faultline-robotics[gymnasium]==0.1.0a8'
 faultline-robotics init --example rules
 python custom_rules.py runs/rules
 ```
@@ -44,7 +44,7 @@ faultline-robotics compare runs/rules/shortcut runs/rules/adjusted
 
 ## Add a rule to an existing Gymnasium loop
 
-Use Faultline 0.1.0a7 or later with the `gymnasium` extra. Keep your reset, settle
+Use Faultline 0.1.0a8 or later with the `gymnasium` extra. Keep your reset, settle
 check and policy. In [Meta-World Drawer Open](../tests/test_metaworld_native.py),
 all three controllers open the drawer. The faster controller exceeds
 our example limit of 0.65 m/s. The adjusted pull stays within it.
@@ -140,11 +140,56 @@ the task above. Use the timestep, control interval and total sample budget
 of your actual environment. Keep the separate `completed` callback.
 For verified early success [configure the terminal signal](integrations.md#when-success-ends-an-episode).
 
-Read the state without modifying it. Use joint positions, velocities or
-current body poses. The Gymnasium and robosuite scratch states do not
-refresh sensors or contact forces. Do not use their contact arrays for
-force limits. If you own the simulation loop you can supply independently
-measured values directly to `TaskRecorder.capture`.
+Read from the callback argument. Closing over `env.unwrapped.data` bypasses
+the refresh. Treat the supplied state and its model as read-only. Copy any
+arrays you need to keep because the recorder reuses the state.
+
+## Measure contact force
+
+**If you used 0.1.0a7**, a check that read contacts, forces or sensors
+could pass during an impact. The Gymnasium and robosuite copies could
+report zero. Standalone MuJoCo could report a value from an earlier pose.
+Keep the originals and record both policies again with 0.1.0a8 or later.
+Give the corrected rule a new version so it cannot be paired with the old
+measurement. Rescoring an old trace reads the same saved numbers.
+
+This example limits the largest **normal force at any one contact** to
+5 N. It includes ground contacts. Choose the relevant contacts and limit
+for your task.
+
+```python
+import mujoco as mj
+import numpy as np
+from faultline_robotics import Rule
+
+force = Rule("Peak normal force", "2", max_value=5.0, unit="N")
+
+def peak_normal(data):
+    wrench = np.empty(6)
+    peak = 0.0
+    for index in range(data.ncon):
+        mj.mj_contactForce(data.model, data, index, wrench)
+        peak = max(peak, float(wrench[0]))
+    return peak
+```
+
+Set `rules=(force,)` on the `Task` and pass `readings={force.name: peak_normal}`
+to the recorder. For a named touch sensor, read `data.sensor("load").data[0]`
+instead and give that measurement its own rule. A body can have several
+contacts, so its net external force can differ from the peak above.
+
+All three MuJoCo recorders copy the integration state at the baseline and
+after every physics step. Faultline runs `mj_forward` and `mj_rnePostConstraint`
+on that copy before invoking callbacks. This costs an additional dynamics
+calculation per sample. It leaves the live state untouched. The force refers
+to the recorded pose and velocity with the controls present at that instant.
+It does not measure an impulse accumulated over the previous step.
+
+Recording stops with an error if a sensor is disabled or unwritten, if
+refreshing would call a global MuJoCo callback again, or if MuJoCo sleep
+mode could change the contact set on the copy. In those cases, supply
+independently verified measurements to `TaskRecorder.capture` in your own
+physics loop. Use `None` when a reading is unavailable.
 
 ## Interpret and share the result
 

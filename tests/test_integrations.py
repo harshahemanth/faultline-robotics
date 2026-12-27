@@ -375,6 +375,15 @@ def test_mujoco_adapter_clock_and_hold(tmp_path, mode):
         assert result.verdict == "INSUFFICIENT_DATA"
 
 
+def test_sweep_keeps_comparison_operator_readable_in_terminal(tmp_path, capsys):
+    pytest.importorskip("mujoco")
+    out = tmp_path / "sweep"
+    assert main(["sweep", "clean", "bump", str(out), "--trials", "1"]) == 1
+    console = capsys.readouterr().out
+    assert " mm > 10.000 mm" in console and "&gt;" not in console
+    assert " mm &gt; 10.000 mm" in (out / "report" / "summary.md").read_text()
+
+
 def test_sweep_paired_starts_seed_and_export(tmp_path, capsys):
     pytest.importorskip("mujoco")
     from faultline_robotics.regression import export_test, rerun

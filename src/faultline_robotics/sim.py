@@ -1,6 +1,7 @@
 """Headless MuJoCo fixtures with an idealized switchable grasp."""
 
 from collections.abc import Callable
+from copy import copy
 
 import mujoco as mj
 import numpy as np
@@ -44,6 +45,51 @@ def _valid(data: mj.MjData) -> bool:
     )
 
 
+def refresh_measurements(model: mj.MjModel, sample: mj.MjData) -> None:
+    """Run forward dynamics once on a private, restored integration state."""
+    # Forward dynamics would invoke process-wide hooks a second time. Their
+    # external state cannot be copied with mjSTATE_INTEGRATION. Never unset them.
+    for name, getter in (
+        ("control", mj.get_mjcb_control),
+        ("passive", mj.get_mjcb_passive),
+        ("contactfilter", mj.get_mjcb_contactfilter),
+        ("sensor", mj.get_mjcb_sensor),
+        ("act_dyn", mj.get_mjcb_act_dyn),
+        ("act_gain", mj.get_mjcb_act_gain),
+        ("act_bias", mj.get_mjcb_act_bias),
+        ("time", mj.get_mjcb_time),
+    ):
+        if getter() is not None:
+            raise RuntimeError(
+                f"Cannot refresh recorded forces and sensors without re-entering mjcb_{name}. "
+                "Use TaskRecorder with measurements from your own physics loop."
+            )
+
+    # An asleep body can be absent from the live contact set. The integration
+    # state alone cannot reconstruct MuJoCo's separate sleep bookkeeping.
+    if model.opt.enableflags & getattr(mj.mjtEnableBit, "mjENBL_SLEEP", 0):
+        raise RuntimeError(
+            "Cannot refresh recorded contacts with MuJoCo sleeping enabled. "
+            "Use TaskRecorder with measurements from your own physics loop."
+        )
+
+    # A disabled or unwritten sensor must not inherit zero or an earlier value.
+    sample.sensordata.fill(np.nan)
+    mj.mj_forward(model, sample)
+    # Without an acceleration/force sensor MuJoCo can omit body wrenches.
+    mj.mj_rnePostConstraint(model, sample)
+    if not _valid(sample) or not all(
+        np.isfinite(values).all()
+        for values in (sample.qacc, sample.efc_force, sample.cfrc_ext, sample.actuator_force)
+    ):
+        raise RuntimeError("Invalid MuJoCo dynamics while refreshing recorded forces")
+    if not np.isfinite(sample.sensordata).all():
+        raise RuntimeError(
+            "MuJoCo did not refresh every sensor. Check for disabled or missing sensors "
+            "or supply measured values with TaskRecorder."
+        )
+
+
 def _settle(model, data, timeout_steps):
     # Both boxes are free joints with three linear and three angular speeds each.
     quiet = 0
@@ -66,14 +112,27 @@ def capture_pose(
     *,
     released: bool | Callable[[mj.MjData], bool | None],
 ) -> None:
-    """Synchronize body frames with the integrated qpos before copying them."""
-    mj.mj_kinematics(model, data)
+    """Copy world poses and give callable release checks fresh measurements."""
+    if callable(released):
+        data = copy(data)
+        refresh_measurements(model, data)
+        signal = released(data)
+    else:
+        mj.mj_kinematics(model, data)
+        signal = released
+    _record_pose(data, recorder, step, released=signal)
+
+
+def _record_pose(
+    data: mj.MjData, recorder: Recorder, step: int, *, released: bool | None
+) -> None:
+    """Copy poses from a state already synchronized to this physics step."""
     target = data.body(recorder.scenario.target)
     neighbor = data.body(recorder.scenario.neighbor)
     recorder.capture(
         step,
         target_xyz=target.xpos,
-        released=released(data) if callable(released) else released,
+        released=released,
         neighbor_xyz=neighbor.xpos,
         neighbor_wxyz=neighbor.xquat,
     )

@@ -29,8 +29,8 @@ class RobosuiteRecorder(PhysicsEpisode):
     """Create after reset and settling. Use step in place of env.step, then save.
 
     Observe each integration after sim.step in the standard loop or after
-    sim.step2 in lite mode. Completion and release callbacks receive a scratch
-    MjData with current integration state and body poses. Use one recorder
+    sim.step2 in lite mode. Callbacks read a private MjData with poses, contacts,
+    forces and sensors recomputed at the recorded state. Use one recorder
     per episode and one caller per environment.
     """
 
@@ -127,7 +127,7 @@ class RobosuiteRecorder(PhysicsEpisode):
         if self._step != stop:
             observed = self._step - start
             hint = "Check control_interval or use MujocoRecorder after each mj_step."
-            if self._lite_physics and observed == 0 and self._data.time != self._shadow.time:
+            if self._lite_physics and observed == 0 and self._data.time != self._last_time:
                 hint = _SPLIT_HINT
             raise RuntimeError(
                 f"Expected {self._interval} sim.{method} calls per action, "

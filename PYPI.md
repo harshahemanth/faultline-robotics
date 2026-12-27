@@ -15,7 +15,7 @@ The API may change during the alpha.
 ```sh
 python3 -m venv .venv
 source .venv/bin/activate
-python -m pip install faultline-robotics==0.1.0a7
+python -m pip install faultline-robotics==0.1.0a8
 faultline-robotics demo
 ```
 
@@ -65,7 +65,12 @@ through `python -m faultline_robotics`.
 
 ### Custom checks
 
-[Add a speed limit to an existing Gymnasium loop](https://github.com/harshahemanth/faultline-robotics/blob/v0.1.0a7/docs/rules.md#add-a-rule-to-an-existing-gymnasium-loop)
+**Upgrading from 0.1.0a7?** If your checks read MuJoCo contacts, forces
+or sensors, [record both policies again](https://github.com/harshahemanth/faultline-robotics/blob/v0.1.0a8/docs/rules.md#measure-contact-force).
+The old recordings could contain zeros or outdated readings even during an
+impact. Rescoring uses the saved values.
+
+[Add a speed limit to an existing Gymnasium loop](https://github.com/harshahemanth/faultline-robotics/blob/v0.1.0a8/docs/rules.md#add-a-rule-to-an-existing-gymnasium-loop)
 or record a boolean condition alongside task completion. The recorder
 saves the measurements, so you can compare runs offline without loading
 the controller. Custom checks use trace v5. Versions 1–4 remain readable.
@@ -73,7 +78,7 @@ the controller. Custom checks use trace v5. Versions 1–4 remain readable.
 To try both types of check, run the following in the quickstart environment.
 
 ```sh
-python -m pip install 'faultline-robotics[gymnasium]==0.1.0a7'
+python -m pip install 'faultline-robotics[gymnasium]==0.1.0a8'
 faultline-robotics init --example rules
 python custom_rules.py runs/rules
 ```
@@ -89,7 +94,7 @@ to capture each physics step inside a single standard `MujocoEnv`.
 Try the editable button example in your quickstart environment.
 
 ```sh
-python -m pip install 'faultline-robotics[gymnasium]==0.1.0a7'
+python -m pip install 'faultline-robotics[gymnasium]==0.1.0a8'
 faultline-robotics init --example gymnasium
 python gymnasium_buttons.py runs/gymnasium
 ```
@@ -111,7 +116,7 @@ Continue in the same environment. The `sim` extra installs MuJoCo.
 loop to `mujoco_pair.py` in the current directory.
 
 ```sh
-python -m pip install 'faultline-robotics[sim]==0.1.0a7'
+python -m pip install 'faultline-robotics[sim]==0.1.0a8'
 faultline-robotics init
 python mujoco_pair.py runs/route
 ```
@@ -153,7 +158,7 @@ must stay open at least 150 mm for the final 50 ms. The milk and the
 glass have separate displacement and rotation limits.
 
 ```sh
-python -m pip install 'faultline-robotics[sim]==0.1.0a7'
+python -m pip install 'faultline-robotics[sim]==0.1.0a8'
 faultline-robotics demo drawer
 ```
 
@@ -191,7 +196,7 @@ Install the `server` extra, then use `serve` to start the
 for the recordings from the quickstart.
 
 ```sh
-python -m pip install 'faultline-robotics[server]==0.1.0a7'
+python -m pip install 'faultline-robotics[server]==0.1.0a8'
 faultline-robotics serve --root faultline-demo
 ```
 

@@ -162,6 +162,7 @@ class MujocoRecorder:
 
     Construct at the settled start. Capture step 0 before the first action, then
     capture every physics step. Use released for a Scenario or completed for a Task.
+    Measurement callbacks share a refreshed, read-only scratch state per sample.
     Stop on False and save the partial recording so the lost evidence is visible.
     """
 
@@ -210,12 +211,13 @@ class MujocoRecorder:
                 raise ValueError(f"Unknown MuJoCo {role} body {name!r}. Use a body name.")
         model_bytes = np.zeros(mj.mj_sizeModel(model), dtype=np.uint8)
         mj.mj_saveModel(model, None, model_bytes)
+        self._state = integration_state(model, data)
         self._context = Context(
             engine="MuJoCo",
             version=mj.mj_versionString(),
             platform=f"{host.system()}-{host.machine()}",
             scene=hashlib.sha256(model_bytes.data).hexdigest(),
-            start=hashlib.sha256(integration_state(model, data).tobytes()).hexdigest(),
+            start=hashlib.sha256(self._state.tobytes()).hexdigest(),
             seed=seed,
             policy=policy_id,
             inputs=inputs,
@@ -223,6 +225,7 @@ class MujocoRecorder:
         )
         self._model = model
         self._data = data
+        self._sample = mj.MjData(model)
         self._released = released
         self._completed = completed
         self._start = float(data.time)
@@ -247,9 +250,26 @@ class MujocoRecorder:
         """Stop at this step when a Task requests first-success capture."""
         return self._recorder.success_step if isinstance(self._recorder, TaskRecorder) else None
 
+    def _matches_last_pose(self) -> bool:
+        """Catch resets or edits between environment steps without refreshing the sample."""
+        return np.array_equal(self._data.qpos, self._sample.qpos) and np.array_equal(
+            self._data.qvel, self._sample.qvel
+        )
+
+    def _snapshot(self) -> mj.MjData:
+        """Recompute measurements at the recorded time without stepping the live scene."""
+        import mujoco as mj
+
+        from .sim import STATE, refresh_measurements
+
+        mj.mj_getState(self._model, self._data, self._state, STATE)
+        mj.mj_setState(self._model, self._sample, self._state, STATE)
+        refresh_measurements(self._model, self._sample)
+        return self._sample
+
     def capture(self, step: int) -> bool:
-        """Copy current poses. A simulator warning or clock error ends this recording."""
-        from .sim import _valid, capture_pose
+        """Sample the current state. A simulator warning or clock error ends recording."""
+        from .sim import _record_pose, _valid
 
         expected = self._start + step * self._recorder.scenario.dt
         if (
@@ -259,28 +279,27 @@ class MujocoRecorder:
         ):
             self._active = False
             return False
+        # If refresh or a callback raises, never confirm a later terminal success.
+        self._active = False
+        sample = self._snapshot()
         if isinstance(self._recorder, TaskRecorder):
-            import mujoco as mj
-
             assert self._completed is not None
-            mj.mj_kinematics(self._model, self._data)
             poses = {}
             for limit in self._recorder.scenario.protected:
-                body = self._data.body(limit.body)
+                body = sample.body(limit.body)
                 poses[limit.body] = (body.xpos, body.xquat)
             self._recorder.capture(
                 step,
-                completed=self._completed(self._data),
+                completed=self._completed(sample),
                 poses=poses,
-                readings={name: read(self._data) for name, read in self._readings.items()},
+                readings={name: read(sample) for name, read in self._readings.items()},
             )
             if step == self._recorder.scenario.steps - 1 or step == self.success_step:
-                from .sim import integration_state
-
-                self._final_state = integration_state(self._model, self._data).tobytes()
+                self._final_state = self._state.tobytes()
         else:
             assert self._released is not None
-            capture_pose(self._model, self._data, self._recorder, step, released=self._released)
+            _record_pose(sample, self._recorder, step, released=self._released(sample))
+        self._active = True
         return True
 
     def save(self, output: str | Path, *, end: EpisodeEnd | None = None) -> Report:
@@ -317,8 +336,6 @@ class MujocoRecorder:
         when the simulator can legally continue, never after termination or reset.
         A broken clock or simulator warning stops collection and saves partial data.
         """
-        import mujoco as mj
-
         from .sim import _valid, integration_state
 
         if self._saved is None or self._completed is None or not callable(advance):
@@ -348,8 +365,7 @@ class MujocoRecorder:
                 )
             ):
                 break
-            mj.mj_kinematics(self._model, self._data)
-            follow.capture(step, completed=self._completed(self._data))
+            follow.capture(step, completed=self._completed(self._snapshot()))
         return follow.save()
 
 
@@ -374,7 +390,8 @@ def evaluate_mujoco(
     """Run from a caller-prepared start, hold each action for one control interval.
 
     The caller owns initialization, seeding, settling, preprocessing and actuator mapping.
-    Only this loop may advance the simulation. Callbacks receive a live MjData.
+    Only this loop may advance the simulation. Measurements and observations
+    use the current scratch state. Only apply_action receives the live MjData.
     """
     import mujoco as mj
 
@@ -398,7 +415,7 @@ def evaluate_mujoco(
     if recorder.capture(0):
         for step in range(1, scenario.steps):
             if (step - 1) % scenario.control_interval == 0:
-                apply_action(data, policy(observe(data)))
+                apply_action(data, policy(observe(recorder._sample)))
             mj.mj_step(model, data)
             if not recorder.capture(step) or recorder.success_step is not None:
                 break

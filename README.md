@@ -44,7 +44,7 @@ upside down before sending them to the model, the can stayed on the table.
 
 ## Quickstart
 
-**Alpha 0.1.0a7** · Python 3.11+ · Bash or zsh · Windows untested
+**Alpha 0.1.0a8** · Python 3.11+ · Bash or zsh · Windows untested
 
 Start in an empty directory. The demo runs offline after installation,
 without a clone, simulator or GPU. The API may change during the alpha.
@@ -54,7 +54,7 @@ and run `faultline-robotics demo`.
 ```sh
 python3 -m venv .venv
 source .venv/bin/activate
-python -m pip install faultline-robotics==0.1.0a7
+python -m pip install faultline-robotics==0.1.0a8
 faultline-robotics demo
 ```
 
@@ -98,7 +98,11 @@ print(fix["verdict"], fix["counts"]["improved"], "improved")  # PASS 1 improved
 
 ## Test your own policy
 
-**New in 0.1.0a7** · [Add a speed limit to your existing Gymnasium
+**Upgrading from 0.1.0a7?** A [contact force or sensor check](docs/rules.md#measure-contact-force)
+could pass on a zero or outdated reading. Re-record both policies with
+0.1.0a8 before trusting those checks. Rescoring uses the original values.
+
+[Add a speed limit to your existing Gymnasium
 loop](docs/rules.md#add-a-rule-to-an-existing-gymnasium-loop) or
 [check a condition](docs/rules.md#use-your-simulator) at every physics
 step. In Meta-World, three controllers open the same drawer. Only the
@@ -112,7 +116,7 @@ One `env.step()` can advance the simulator ten times. The
 every step inside a standard single-environment `MujocoEnv` loop.
 
 ```sh
-python -m pip install 'faultline-robotics[gymnasium]==0.1.0a7'
+python -m pip install 'faultline-robotics[gymnasium]==0.1.0a8'
 faultline-robotics init --example gymnasium
 python gymnasium_buttons.py runs/gymnasium
 ```
@@ -143,7 +147,7 @@ For a standalone MuJoCo scene, use the quickstart environment on CPU.
 with the scene, two controllers, the physics loop and the comparison.
 
 ```sh
-python -m pip install 'faultline-robotics[sim]==0.1.0a7'
+python -m pip install 'faultline-robotics[sim]==0.1.0a8'
 faultline-robotics init
 python mujoco_pair.py runs/route
 ```
@@ -176,7 +180,7 @@ keeps both objects within their limits. Run the [drawer example](src/faultline_r
 on CPU in your Python environment.
 
 ```sh
-python -m pip install 'faultline-robotics[sim]==0.1.0a7'
+python -m pip install 'faultline-robotics[sim]==0.1.0a8'
 faultline-robotics demo drawer
 ```
 

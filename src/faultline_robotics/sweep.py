@@ -71,7 +71,7 @@ def add_sweep(commands):
 
 def command(args):
     from .compare import EXIT, compare
-    from .reporting import markdown, save_report
+    from .reporting import save_report, terminal
 
     a, b = run_sweep(
         args.baseline, args.candidate, args.output, trials=args.trials, seed=args.seed
@@ -79,5 +79,5 @@ def command(args):
     result = compare(a, b, gate=args.gate, min_pairs=args.trials)
     result["labels"] = {"baseline": args.baseline, "candidate": args.candidate}
     save_report(result, args.output / "report")
-    print(json.dumps(result, allow_nan=False) if args.json else markdown(result).rstrip())
+    print(json.dumps(result, allow_nan=False) if args.json else terminal(result))
     return EXIT[result["verdict"]]

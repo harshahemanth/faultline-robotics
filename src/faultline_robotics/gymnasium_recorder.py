@@ -20,6 +20,8 @@ class GymnasiumRecorder(PhysicsEpisode):
     """Attach after a settled reset. Replace env.step with recorder.step for one episode.
 
     Supports a single Gymnasium MujocoEnv with its standard simulation method.
+    Measurement callbacks read a private post-integration state, including
+    contacts, forces and sensors, even between two Gymnasium observations.
     Outer wrappers must preserve one action per step and must not auto-reset.
     """
 

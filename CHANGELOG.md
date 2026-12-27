@@ -1,5 +1,21 @@
 # Changelog
 
+## 0.1.0a8 · Fix false passes on contact force checks
+
+- [Check simulated contact forces](https://github.com/harshahemanth/faultline-robotics/blob/v0.1.0a8/docs/rules.md#measure-contact-force)
+  at the baseline and every physics step. Gymnasium and robosuite could
+  report zero during contact. Standalone MuJoCo could report an earlier
+  force. All three recorders now refresh contacts, forces and sensors on
+  a private copy before calling the rule.
+- **Re-record both sides** if a check used these readings in 0.1.0a7.
+  Rescoring cannot recover missing forces. The trace format is unchanged.
+- Standalone MuJoCo capture leaves live poses and sensor buffers untouched.
+  Measurement callbacks and `evaluate_mujoco` observations use the refreshed
+  copy. Keep callbacks read-only. Recording stops if it cannot obtain
+  reliable measurements.
+- `compare` and `sweep` now print `>` in the terminal. Saved Markdown and
+  XML keep their escaping.
+
 ## 0.1.0a7 · Check joint speeds and custom conditions
 
 - [Add a custom check to your policy loop](https://github.com/harshahemanth/faultline-robotics/blob/v0.1.0a7/docs/rules.md#add-a-rule-to-an-existing-gymnasium-loop).

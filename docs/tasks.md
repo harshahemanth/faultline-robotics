@@ -27,7 +27,7 @@ Use an empty directory and a Python 3.11+ virtual environment. The
 `sim` extra includes MuJoCo.
 
 ```sh
-python -m pip install 'faultline-robotics[sim]==0.1.0a7'
+python -m pip install 'faultline-robotics[sim]==0.1.0a8'
 faultline-robotics demo drawer
 ```
 
@@ -88,14 +88,14 @@ Choose a new output directory each time. Edit the copied file in four places.
    step zero for both policies. Call `capture` after every `mj_step`.
    Stop on `False` and save the partial run.
 
-The recorder refreshes body poses before calling `completed`. Read joint
-positions or world body poses. If you use derived sensors, synchronize them
-in your simulator. Never call `mj_step` inside the callback.
+The recorder refreshes body poses, [contact forces and sensors](rules.md#measure-contact-force)
+on a copy before calling `completed`. Read the supplied state without
+modifying it. Never call `mj_step` inside the callback.
 
 ## Record from another simulator
 
 This short, synthetic example needs only the base package
-(`python -m pip install faultline-robotics==0.1.0a7`). Replace the loop
+(`python -m pip install faultline-robotics==0.1.0a8`). Replace the loop
 with real physics readings in your application.
 
 ```python
@@ -154,7 +154,7 @@ The [MuJoCo example](../examples/upright.py) lives in the repository.
 Run it from the repository root with the `sim` extra installed.
 
 ```sh
-python -m pip install 'faultline-robotics[sim]==0.1.0a7'
+python -m pip install 'faultline-robotics[sim]==0.1.0a8'
 python examples/upright.py runs/bottle
 ```
 

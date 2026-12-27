@@ -124,23 +124,23 @@ def _detail(row):
     return " · ".join(details)
 
 
-def _escape(value):
-    # Avoid mentions, links and HTML from user data in PR summaries.
-    return html.escape(re.sub(r"[^\w .,:/+()<>·-]", " ", _clean(value)[:280]))
+def _field(value):
+    # Avoid mentions, links, control characters and table delimiters in user data.
+    return re.sub(r"[^\w .,:/+()<>·-]", " ", _clean(value)[:280])
 
 
-def _highlights(report):
+def _highlights(report, field):
     matched = [row for row in report["cases"] if not row.get("problem")]
     lines = []
     if report.get("mode") == "simulator" and matched:
         changes = matched[0]["changes"]
         lines.append(
-            f"**Simulator comparison** · {_escape(changes['baseline_engine'])} → "
-            f"{_escape(changes['candidate_engine'])} · Same policy ID"
+            f"**Simulator comparison** · {field(changes['baseline_engine'])} → "
+            f"{field(changes['candidate_engine'])} · Same policy ID"
         )
         revision = matched[0]["identity"].get("checkpoint_revision")
         if revision:
-            lines.append("Checkpoint " + _escape(revision[:12]))
+            lines.append("Checkpoint " + field(revision[:12]))
     completion = report.get("transitions", {}).get("completion")
     if completion and (completion["changed"] or lines):
         lines.append(
@@ -162,7 +162,7 @@ def _highlights(report):
         seconds = report["follow_up_seconds"]
         lines.append(
             f"**Follow-up over {seconds:g} s** · "
-            + _escape(report["procedure"] or "No matched successes")
+            + field(report["procedure"] or "No matched successes")
         )
         for side in ("baseline", "candidate"):
             checked = c[side + "_follow_up_checked"]
@@ -175,6 +175,15 @@ def _highlights(report):
 
 
 def markdown(report):
+    return _summary(report, lambda value: html.escape(_field(value)))
+
+
+def terminal(report):
+    """Render comparisons as text. Only the Markdown destination needs HTML entities."""
+    return _summary(report, _field).rstrip()
+
+
+def _summary(report, field):
     c = report["counts"]
     warnings = []
     if report["gate"] == "regressions" and c["candidate_failed"] and not c["regressed"]:
@@ -189,7 +198,7 @@ def markdown(report):
         f"{c['inconclusive']} inconclusive",
         f"Gate `{report['gate']}` · "
         f"{c['candidate_failed']} candidate failure{'s' if c['candidate_failed'] != 1 else ''} across matched cases",
-        *_highlights(report),
+        *_highlights(report, field),
         "",
         "| Matched cases | Baseline | Candidate |",
         "| --- | ---: | ---: |",
@@ -205,7 +214,7 @@ def markdown(report):
 
     rank = ["regressed", "inconclusive", "still_failing", "improved", "unchanged"]
     for row in sorted(report["cases"], key=lambda r: rank.index(r["change"]))[:20]:
-        lines.append(f"| {_escape(row['case'])} | {row['change']} | {_escape(_detail(row))} |")
+        lines.append(f"| {field(row['case'])} | {row['change']} | {field(_detail(row))} |")
     if report["total"] > 20:
         lines.extend(["", "Showing 20 cases. See the full report for all results."])
     return "\n".join(lines) + "\n"
@@ -340,5 +349,5 @@ def run_compare(args):
     )
     if args.out:
         save_report(report, args.out, clip=args.clip)
-    print(json.dumps(report, allow_nan=False) if args.json else markdown(report).rstrip())
+    print(json.dumps(report, allow_nan=False) if args.json else terminal(report))
     return EXIT[report["verdict"]]

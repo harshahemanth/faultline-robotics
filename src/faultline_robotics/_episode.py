@@ -49,10 +49,6 @@ class PhysicsEpisode:
         inputs: SimulationInputs | None = None,
         checkpoint_revision: str | None = None,
     ) -> None:
-        import mujoco as mj
-
-        from .sim import STATE, _valid
-
         if isinstance(scenario, Task) and scenario.stop_on_success:
             raise ValueError(
                 "Use stop_on_success in a caller-owned live loop. For a terminating environment use early_success_key."
@@ -64,19 +60,17 @@ class PhysicsEpisode:
         settled = _settled_flag(settled)
         self._model = model
         self._data = data
-        self._shadow = mj.MjData(model)
-        self._state = np.empty(mj.mj_stateSize(model, STATE))
-        self._snapshot()
+        self._last_time = float(data.time)
         self._recorder = MujocoRecorder(
             model,
-            self._shadow,
+            data,
             scenario,
             completed=completed,
             readings=readings,
             released=released,
             policy_id=policy_id,
             seed=seed,
-            settled=settled and _valid(data),
+            settled=settled,
             inputs=inputs,
             checkpoint_revision=checkpoint_revision,
         )
@@ -88,14 +82,6 @@ class PhysicsEpisode:
         if self._recorder.settled and not self._recorder.capture(0):
             raise ValueError("Invalid MuJoCo baseline. Reset and settle the environment.")
 
-    def _snapshot(self) -> None:
-        import mujoco as mj
-
-        from .sim import STATE
-
-        mj.mj_getState(self._model, self._data, self._state, STATE)
-        mj.mj_setState(self._model, self._shadow, self._state, STATE)
-
     def _attached(self) -> bool:
         raise NotImplementedError
 
@@ -106,14 +92,8 @@ class PhysicsEpisode:
             raise RuntimeError("Recording interrupted. Reset and create a new recorder.")
         if (
             not self._attached()
-            or self._data.time != self._shadow.time
-            or (
-                self._recorder.settled
-                and (
-                    not np.array_equal(self._data.qpos, self._shadow.qpos)
-                    or not np.array_equal(self._data.qvel, self._shadow.qvel)
-                )
-            )
+            or self._data.time != self._last_time
+            or (self._recorder.settled and not self._recorder._matches_last_pose())
         ):
             self._failed = True
             raise RuntimeError(
@@ -132,13 +112,9 @@ class PhysicsEpisode:
         return self._step + self._interval
 
     def _integrated(self) -> None:
-        from .sim import _valid
-
         self._step += 1
-        self._snapshot()
-        if self._recorder.settled and (
-            not _valid(self._data) or not self._recorder.capture(self._step)
-        ):
+        self._last_time = float(self._data.time)
+        if self._recorder.settled and not self._recorder.capture(self._step):
             raise RuntimeError(
                 "Simulator warning, invalid state or skipped physics step. "
                 "Capture every integration."

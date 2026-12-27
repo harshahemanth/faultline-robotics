@@ -64,6 +64,9 @@ candidate failure. The warning above also applies to `gate: regressions`.
 For [custom checks](rules.md), use an Action revision and reader from
 `0.1.0a7` or later. Both recordings must declare the same rules. The
 Action scores the saved v5 readings without running your callbacks.
+For checks that read MuJoCo contacts, forces or sensors, record both
+sides with [0.1.0a8 or later](rules.md#measure-contact-force). Updating
+the Action alone cannot correct an old recording.
 
 Version `0.1.0a6` introduced two optional inputs that match the CLI.
 

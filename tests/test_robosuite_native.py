@@ -110,6 +110,69 @@ def test_native_reach_preserves_observations_and_matches_direct_recording(
     assert compare(tmp_path / route, tmp_path / "direct")["paired"] == 1
 
 
+@pytest.mark.parametrize("lite", [mode for mode, _ in MODES])
+def test_panda_force_and_sensor_rules_match_each_native_physics_step(tmp_path, lite):
+    import mujoco as mj
+
+    def contact(data):
+        wrench = np.empty(6)
+        total = 0.0
+        for index in range(data.ncon):
+            mj.mj_contactForce(data.model, data, index, wrench)
+            total += wrench[0]
+        return total
+
+    def wrist(data):
+        return np.linalg.norm(data.sensordata[wrist_slice])
+
+    env = reach.make_env(lite_physics=lite)
+    try:
+        _, settled = reach.prepare(env)
+        model, live = env.sim.model._model, env.sim.data._data
+        index = np.flatnonzero(model.sensor_type == mj.mjtSensor.mjSENS_FORCE)[0]
+        start = model.sensor_adr[index]
+        wrist_slice = slice(start, start + 3)
+        task = Task(
+            steps=26,
+            control_interval=25,
+            completion_id="finite-state-v1",
+            rules=(Rule("contact", "1", 0.001, "N"), Rule("wrist", "1", 0.001, "N")),
+        )
+        expected = []
+        update = env._update_observables
+
+        def reference():
+            sample = copy(live)
+            mj.mj_forward(model, sample)
+            expected.append((contact(sample), wrist(sample)))
+
+        def observe(*args, **kwargs):
+            reference()
+            return update(*args, **kwargs)
+
+        reference()
+        env._update_observables = observe
+        recorder = RobosuiteRecorder(
+            env,
+            task,
+            completed=lambda d: np.isfinite(d.qpos).all(),
+            readings={"contact": contact, "wrist": wrist},
+            policy_id="force",
+            seed=reach.SEED,
+            settled=settled,
+        )
+        recorder.step(np.array([0.45, 0, 0, 0, 0, 0, 1]))
+        report = recorder.save(tmp_path / "panda")
+    finally:
+        env.close()
+
+    assert len(expected) == task.steps and report.verdict == "FAIL"
+    trace = load(tmp_path / "panda")
+    for rule, values in zip(task.rules, np.asarray(expected).T, strict=True):
+        assert max(values) > 0.001
+        np.testing.assert_array_equal(trace.samples[rule.column].to_numpy(), values)
+
+
 def test_arm_rules_match_native_joint_velocities_between_actions(tmp_path):
     """Compare scratch-state readings with the live Panda at each sensor update."""
     limit = 0.05

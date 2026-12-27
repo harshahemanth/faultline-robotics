@@ -31,7 +31,7 @@ original observation, reward, termination flags and info.
 Start in an empty directory with a Python 3.11+ virtual environment.
 
 ```sh
-python -m pip install 'faultline-robotics[gymnasium]==0.1.0a7'
+python -m pip install 'faultline-robotics[gymnasium]==0.1.0a8'
 faultline-robotics init --example gymnasium
 python gymnasium_buttons.py runs/gymnasium
 ```
@@ -64,9 +64,9 @@ before resetting.
 
 Use `control_interval=env.unwrapped.frame_skip`, `dt=float(env.unwrapped.model.opt.timestep)`
 and `steps=1 + max_actions * env.unwrapped.frame_skip`. Step zero is the
-settled start. The callback sees a separate MuJoCo state with current
-body poses, joint positions and velocities. Contacts and sensors are
-not refreshed on this copy.
+settled start. The callback sees the state after each integration on a
+private copy, including body poses, joint positions and velocities,
+[contact forces and sensor readings](rules.md#measure-contact-force).
 
 Use a single Python or NumPy boolean for `settled`. An array of per-joint
 results needs a single decision from your start check. A false result
@@ -132,7 +132,7 @@ Use a separate environment from robosuite because these examples use
 different MuJoCo versions.
 
 ```sh
-python -m pip install 'faultline-robotics[gymnasium]==0.1.0a7' 'metaworld==3.1.2'
+python -m pip install 'faultline-robotics[gymnasium]==0.1.0a8' 'metaworld==3.1.2'
 ```
 
 ```python
@@ -154,7 +154,7 @@ Panda on robosuite 1.4.0 and 1.5.2 with MuJoCo 3.3.7. To try the
 examples from scratch, start in a fresh Python 3.11 virtual environment.
 
 ```sh
-python -m pip install 'faultline-robotics[sim]==0.1.0a7' 'robosuite==1.5.2' 'mujoco==3.3.7'
+python -m pip install 'faultline-robotics[sim]==0.1.0a8' 'robosuite==1.5.2' 'mujoco==3.3.7'
 ```
 
 robosuite 1.5.2 pulls in Mink 0.0.5, which requires NumPy 1.x. Use
@@ -186,11 +186,10 @@ Set `steps=1 + actions * control_interval` when constructing the
 task. At 20 Hz with 2 ms physics steps this means 25 integrations per
 action. The recorder observes each completed `sim.step2()` in the default
 1.5.2 loop and each `sim.step()` in the classic loop. It restores the
-original method even on exceptions. The callback gets a separate MuJoCo
-state with current body positions and orientations. Read `qpos`, `qvel`
-or `data.body(name)` there. Contacts, sensor readings and forces are
-not refreshed on this copy. For a placement
-`Scenario`, supply `released` in place of `completed`.
+original method even on exceptions. Both modes refresh body poses,
+[contact forces and sensors](rules.md#measure-contact-force) on a private
+MuJoCo state before invoking your callbacks. For a placement `Scenario`,
+supply `released` in place of `completed`.
 
 Keep the same robosuite version and physics mode for both policies.
 The recording context tracks MuJoCo and the start, but does not identify
@@ -205,7 +204,7 @@ In an environment that already runs robosuite 1.4.0 or 1.5.2, copy the
 current directory.
 
 ```sh
-python -m pip install faultline-robotics==0.1.0a7
+python -m pip install faultline-robotics==0.1.0a8
 faultline-robotics init --example robosuite
 python robosuite_reach.py runs/robosuite
 ```
@@ -236,7 +235,7 @@ in an environment that runs robosuite 1.4.0 or 1.5.2 with MuJoCo 3.3.7.
 Start in a new working directory.
 
 ```sh
-python -m pip install faultline-robotics==0.1.0a7
+python -m pip install faultline-robotics==0.1.0a8
 faultline-robotics init --example pickplace
 python robosuite_pickplace.py runs/pickplace
 ```
@@ -285,7 +284,7 @@ If you ran [Test your own policy](../README.md#test-your-own-policy), open
 use an empty directory in your activated Python 3.11+ environment.
 
 ```sh
-python -m pip install 'faultline-robotics[sim]==0.1.0a7'
+python -m pip install 'faultline-robotics[sim]==0.1.0a8'
 faultline-robotics init
 python mujoco_pair.py runs/route
 ```
@@ -351,8 +350,11 @@ faultline-robotics compare runs/route/detour runs/route/straight
 
 Keep the recording calls around your existing physics loop. Create the
 recorder after settling and before the first action. `capture` refreshes
-world poses, reads the release callback and copies the sample. Only
-`mj_step` advances time in this loop.
+world poses, [contact forces and sensors](rules.md#measure-contact-force)
+on a copy and reads the release callback there. Only `mj_step` advances
+time in this loop. If your controller needs updated poses on the live
+state, refresh them in the controller. The example reads the free joint's
+position directly from `qpos`.
 
 ```python
 if recorder.capture(0):
@@ -379,13 +381,14 @@ files, see the [trace format](trace.md).
 For a callback-based controller, [`evaluate_mujoco`](../src/faultline_robotics/integration.py)
 uses the same recorder. Prepare a settled `model` and `data`, then provide
 `observe(data)`, the policy, `apply_action(data, action)` and `released(data)`.
-Only this runner should step the model. Refresh any derived sensor values
-you need in `observe` without advancing time.
+Only this runner should step the model. `observe` and the measurement
+callbacks see the refreshed copy. Treat it as read-only and copy any
+arrays you need to retain. `apply_action` writes to the live simulation.
 
 ## Run a batch of fresh tabletop trials
 
 ```sh
-python -m pip install 'faultline-robotics[sim]==0.1.0a7'
+python -m pip install 'faultline-robotics[sim]==0.1.0a8'
 faultline-robotics sweep bump clean runs/batch --trials 10 --seed 0
 ```
 

@@ -240,6 +240,17 @@ def test_structural_corruption_cannot_enable_a_pass(tmp_path, tamper):
     assert compare(path, path)["verdict"] == MISSING
 
 
+def test_maximum_uses_literal_comparison_in_terminal_and_escaped_reports(tmp_path, capsys):
+    before = store(tmp_path / "one", capture())
+    after = store(tmp_path / "two", capture(events={3: {"wrist speed": 1.01}}))
+    out = tmp_path / "reports"
+    assert main(["compare", str(before), str(after), "--out", str(out)]) == 1
+    console = capsys.readouterr().out
+    assert "1.01 rad/s > 1 rad/s" in console and "&gt;" not in console
+    assert "1.01 rad/s &gt; 1 rad/s" in (out / "summary.md").read_text()
+    assert "1.01 rad/s &gt; 1 rad/s" in (out / "junit.xml").read_text()
+
+
 def test_new_failure_even_when_another_rule_was_already_broken(tmp_path):
     old = store(tmp_path / "a", capture(events={1: {"clear": False}}))
     after = store(
