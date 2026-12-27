@@ -1,5 +1,21 @@
 # Changelog
 
+## 0.1.0a9 · Check contact forces and joint limits in MuJoCo
+
+- [Compare two pushes in FetchPush-v4](https://github.com/harshahemanth/faultline-robotics/blob/v0.1.0a9/docs/integrations.md#fetchpush-v4).
+  Install the `fetch` extra and run `faultline-robotics init --example fetch`.
+  The recorder captures all 20 physics steps per action and preserves
+  the environment's finger reset. Both pushes reach the goal. Only the
+  faster one exceeds the example force limit.
+- [Limit contact forces](https://github.com/harshahemanth/faultline-robotics/blob/v0.1.0a9/docs/rules.md#measure-contact-force)
+  between two named body groups. `max_contact_force` sums normal forces
+  at each step by default. Choose `aggregation="max"` for a single contact.
+- Set [joint speed and position limits](https://github.com/harshahemanth/faultline-robotics/blob/v0.1.0a9/docs/rules.md#joint-speed-and-position)
+  with `max_joint_speed` and `joint_position_limit`. MuJoCo, Gymnasium
+  and robosuite recorders measure hinge and slide joints automatically.
+- These checks use the existing v5 trace format. Existing recordings
+  keep their scoring behavior. Re-record both sides to add a measurement.
+
 ## 0.1.0a8 · Fix false passes on contact force checks
 
 - [Check simulated contact forces](https://github.com/harshahemanth/faultline-robotics/blob/v0.1.0a8/docs/rules.md#measure-contact-force)

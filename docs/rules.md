@@ -10,6 +10,9 @@ the press.
 These thresholds are examples for one simulated mechanism.
 
 Already have a Gymnasium loop? [Add a rule to your own policy](#add-a-rule-to-an-existing-gymnasium-loop).
+For MuJoCo, you can measure [contact force](#measure-contact-force)
+or [joint speed and position](#joint-speed-and-position) without writing
+a measurement callback.
 
 ## Run the example
 
@@ -19,7 +22,7 @@ in your virtual environment. If you're testing a source checkout, run
 command below.
 
 ```sh
-python -m pip install 'faultline-robotics[gymnasium]==0.1.0a8'
+python -m pip install 'faultline-robotics[gymnasium]==0.1.0a9'
 faultline-robotics init --example rules
 python custom_rules.py runs/rules
 ```
@@ -44,7 +47,7 @@ faultline-robotics compare runs/rules/shortcut runs/rules/adjusted
 
 ## Add a rule to an existing Gymnasium loop
 
-Use Faultline 0.1.0a8 or later with the `gymnasium` extra. Keep your reset, settle
+Use Faultline 0.1.0a9 or later with the `gymnasium` extra. Keep your reset, settle
 check and policy. In [Meta-World Drawer Open](../tests/test_metaworld_native.py),
 all three controllers open the drawer. The faster controller exceeds
 our example limit of 0.65 m/s. The adjusted pull stays within it.
@@ -55,16 +58,15 @@ the goal. The environment uses `terminate_on_success=True` and reports
 each run. Change `policy_id` and use a fresh `output` directory.
 
 ```diff
-+from faultline_robotics import GymnasiumRecorder, Rule, Task
++from faultline_robotics import GymnasiumRecorder, Task, max_joint_speed
 
  sim = env.unwrapped
-+speed = Rule("Drawer speed", "1", max_value=0.65, unit="m/s")
++speed = max_joint_speed("goal_slidey", m_s=0.65)
 +task = Task(steps=1 + max_actions * sim.frame_skip, dt=float(sim.model.opt.timestep),
 +            control_interval=sim.frame_skip, completion_id="open-within-3cm-v1",
 +            early_success_key="success", rules=(speed,))
 +recording = GymnasiumRecorder(env, task, completed=opened, settled=settled,
-+    seed=seed, policy_id=policy_id,
-+    readings={speed.name: lambda data: abs(data.joint("goal_slidey").qvel[0])})
++    seed=seed, policy_id=policy_id)
  for _ in range(max_actions):
      action = policy.get_action(obs)
 -    obs, reward, terminated, truncated, info = env.step(action)
@@ -84,6 +86,34 @@ If your output directories are `accepted`, `faster` and `corrected`, run
 `faultline-robotics compare accepted faster` to catch the regression
 (exit 1), then `faultline-robotics compare faster corrected` to verify
 the fix (exit 0).
+
+## Joint speed and position
+
+Add the relevant rules to `Task(rules=...)`. Use the joint names in your
+MuJoCo model. These examples limit an elbow hinge and a sliding drawer.
+
+```python
+from faultline_robotics import joint_position_limit, max_joint_speed
+
+rules = (
+    max_joint_speed("elbow", rad_s=2.0),
+    joint_position_limit("elbow", radians=(-1.2, 0.8)),
+    max_joint_speed("drawer", m_s=0.65),
+    joint_position_limit("drawer", meters=(0.0, 0.3)),
+)
+```
+
+Speed is the absolute joint velocity, so the limit applies in both
+directions. Positions at either bound pass. The recorded position
+measurement is the **distance outside the range** at each step. For
+the drawer above, 0.31 m reads 0.01 m over the limit. A position inside
+the range reads zero. Hinge angles use the unwrapped joint coordinate.
+
+Choose one unit per rule. MuJoCo hinge joints take radians and slides
+take metres. The recorder rejects an unknown joint or a mismatched unit.
+For multi-axis ball or free joints, define the component or norm with a
+[custom callback](#connect-python-callbacks). To change a range, record
+again. The distance alone cannot recover the original position.
 
 ## Use your simulator
 
@@ -122,7 +152,10 @@ recordings. You can combine rules with [protected object limits](tasks.md).
 
 `GymnasiumRecorder`, `RobosuiteRecorder`, `MujocoRecorder` and
 `evaluate_mujoco` accept a `readings` mapping with one callable per
-declared name. For example, the [editable script](../src/faultline_robotics/custom_rules.py)
+custom `Rule`. Leave the built-in measurements out of `readings`. The
+adapters supply them from the model. If you use the lower-level
+`TaskRecorder` directly, you must supply all values yourself.
+For example, the [editable script](../src/faultline_robotics/custom_rules.py)
 uses these two joint readings.
 
 ```python
@@ -153,9 +186,38 @@ Keep the originals and record both policies again with 0.1.0a8 or later.
 Give the corrected rule a new version so it cannot be paired with the old
 measurement. Rescoring an old trace reads the same saved numbers.
 
-This example limits the largest **normal force at any one contact** to
-5 N. It includes ground contacts. Choose the relevant contacts and limit
-for your task.
+Use two named bodies to check what the gripper applied to a bottle.
+Add either or both of these rules to your task. The [FetchPush-v4
+example](integrations.md#fetchpush-v4) runs a complete comparison.
+
+```python
+from faultline_robotics import max_contact_force
+
+total = max_contact_force("gripper", "bottle", newtons=50)
+single = max_contact_force("gripper", "bottle", newtons=50, aggregation="max")
+```
+
+If two fingertips press with 30 N and 25 N at the same step, the
+default `aggregation="sum"` reads **55 N** and fails. The `"max"` rule
+reads **30 N** and passes. Each step starts from zero. Opposing normal
+forces add even if their directions cancel. The calculation excludes
+friction, torque and impulses. It measures simulated contact load.
+
+- A body includes its descendants, so a gripper can include its fingers.
+  `"world"` includes only geoms attached directly to the world.
+- With two names, only contacts across those two groups count. Reversing
+  the names gives the same rule. Overlapping groups are invalid.
+- Omit the second name for contacts with everything outside the first
+  group, including the floor. Contacts within the group never count.
+- No matching contact reads zero. Unknown bodies, empty groups, disabled
+  contacts or constraints and models with flexible elements raise an
+  error. Be sure your model allows the intended bodies to collide.
+
+### Read a custom force or sensor
+
+For a different measurement, write a callback. This one limits the largest
+normal force at **any contact in the entire scene**, including the ground,
+to 5 N. Choose the relevant contacts and limit for your task.
 
 ```python
 import mujoco as mj
@@ -197,7 +259,7 @@ Give each rule a stable name and change its version whenever the reading
 logic changes. The two sides must agree on name, version, units and limit.
 Faultline cannot detect a callback change if the producer reuses its
 version. The [v5 trace](trace.md#custom-rules-v5) contains the readings.
-Use Faultline 0.1.0a7 or later to read these files, including in CI.
+Use Faultline 0.1.0a8 or later to read these files, including in CI.
 Version 0.1.0a6 reports `Unsupported trace schema`.
 Opening or rescoring it never imports a callback. A saved predicate can
 show when it was false. To evaluate a different predicate, record again.

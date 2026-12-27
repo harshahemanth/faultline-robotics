@@ -34,8 +34,9 @@ simulation benchmark. Policy A moved a nearby bottle more than 10 mm twice,
 tipping it over on one of those runs. Policy B stayed within the limit.
 
 Faultline compares policies from the same starting state and flags side
-effects that task success misses. Set [movement limits for each object](#protect-several-objects)
-or [check a signal from your simulator](docs/rules.md#add-a-rule-to-an-existing-gymnasium-loop).
+effects that task success misses. Set [movement limits for each object](#protect-several-objects),
+[limit contact forces](docs/rules.md#measure-contact-force) or
+[check joint speed and position](docs/rules.md#joint-speed-and-position).
 See the first physics step where a check failed.
 [Preview the result on a pull request](#pull-request-preview).
 
@@ -45,7 +46,7 @@ upside down before sending them to the model, the can stayed on the table.
 
 ## Quickstart
 
-**Alpha 0.1.0a8** · Python 3.11+ · Bash or zsh · Windows untested
+**Alpha 0.1.0a9** · Python 3.11+ · Bash or zsh · Windows untested
 
 Start in an empty directory. The demo runs offline after installation,
 without a clone, simulator or GPU. The API may change during the alpha.
@@ -55,7 +56,7 @@ and run `faultline-robotics demo`.
 ```sh
 python3 -m venv .venv
 source .venv/bin/activate
-python -m pip install faultline-robotics==0.1.0a8
+python -m pip install faultline-robotics==0.1.0a9
 faultline-robotics demo
 ```
 
@@ -101,14 +102,40 @@ print(fix["verdict"], fix["counts"]["improved"], "improved")  # PASS 1 improved
 
 **Upgrading from 0.1.0a7?** A [contact force or sensor check](docs/rules.md#measure-contact-force)
 could pass on a zero or outdated reading. Re-record both policies with
-0.1.0a8 before trusting those checks. Rescoring uses the original values.
+0.1.0a8 or later before trusting those checks. Rescoring uses the original values.
 
-[Add a speed limit to your existing Gymnasium
-loop](docs/rules.md#add-a-rule-to-an-existing-gymnasium-loop) or
-[check a condition](docs/rules.md#use-your-simulator) at every physics
-step. In Meta-World, three controllers open the same drawer. Only the
-fastest pull exceeds the example speed limit. Faultline can check joint
-speed even when there are no other objects to track.
+Add limits to `Task(rules=...)` in your [existing loop](docs/rules.md#add-a-rule-to-an-existing-gymnasium-loop).
+The MuJoCo, Gymnasium and robosuite recorders measure them automatically.
+Replace the body names, joint names and example limits with your own.
+
+```python
+from faultline_robotics import joint_position_limit, max_contact_force, max_joint_speed
+
+rules = (
+    max_contact_force("gripper", "bottle", newtons=50),
+    max_joint_speed("elbow", rad_s=2),
+    joint_position_limit("drawer", meters=(0, 0.3)),
+)
+```
+
+By default, force is the **sum of the normal forces** between the two
+body groups at each physics step. Use `aggregation="max"` for the largest
+single contact. You can also [record your own checks](docs/rules.md#use-your-simulator).
+
+### FetchPush-v4
+
+Two scripted controllers push a block to the same goal. Only the faster
+push exceeds the example's 800 N limit between observations.
+
+```sh
+python -m pip install 'faultline-robotics[fetch]==0.1.0a9'
+faultline-robotics init --example fetch
+python fetch_push.py runs/fetch
+```
+
+Open **`runs/fetch/report/index.html`**. The comparison should fail.
+The example exits 0 when it reproduces that regression.
+[See how the recorder captures all 20 physics steps per action](docs/integrations.md#fetchpush-v4).
 
 ### Gymnasium with MuJoCo
 
@@ -117,7 +144,7 @@ One `env.step()` can advance the simulator ten times. The
 every step inside a standard single-environment `MujocoEnv` loop.
 
 ```sh
-python -m pip install 'faultline-robotics[gymnasium]==0.1.0a8'
+python -m pip install 'faultline-robotics[gymnasium]==0.1.0a9'
 faultline-robotics init --example gymnasium
 python gymnasium_buttons.py runs/gymnasium
 ```
@@ -148,7 +175,7 @@ For a standalone MuJoCo scene, use the quickstart environment on CPU.
 with the scene, two controllers, the physics loop and the comparison.
 
 ```sh
-python -m pip install 'faultline-robotics[sim]==0.1.0a8'
+python -m pip install 'faultline-robotics[sim]==0.1.0a9'
 faultline-robotics init
 python mujoco_pair.py runs/route
 ```
@@ -181,7 +208,7 @@ keeps both objects within their limits. Run the [drawer example](src/faultline_r
 on CPU in your Python environment.
 
 ```sh
-python -m pip install 'faultline-robotics[sim]==0.1.0a8'
+python -m pip install 'faultline-robotics[sim]==0.1.0a9'
 faultline-robotics demo drawer
 ```
 

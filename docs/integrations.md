@@ -14,6 +14,7 @@ holds an action over several physics steps, choose the recorder for its loop.
 | Environment | Start here |
 | --- | --- |
 | Gymnasium with the standard MuJoCo loop | [GymnasiumRecorder](#gymnasium-with-mujoco) |
+| Gymnasium Robotics FetchPush-v4 | [Compare forces between the gripper and block](#fetchpush-v4) |
 | Meta-World Reach v3 | [Terminal success](#meta-world-reach) |
 | Meta-World Drawer Open v3 | [Measure joint speed in your loop](rules.md#add-a-rule-to-an-existing-gymnasium-loop) |
 | Live MuJoCo after reaching a goal | [First success and one-second follow-up](follow-up.md) |
@@ -31,7 +32,7 @@ original observation, reward, termination flags and info.
 Start in an empty directory with a Python 3.11+ virtual environment.
 
 ```sh
-python -m pip install 'faultline-robotics[gymnasium]==0.1.0a8'
+python -m pip install 'faultline-robotics[gymnasium]==0.1.0a9'
 faultline-robotics init --example gymnasium
 python gymnasium_buttons.py runs/gymnasium
 ```
@@ -79,6 +80,47 @@ Gymnasium 0.29.1, 1.2.3 and 1.4.0. Environments with a custom simulation method,
 action repetition, vectorization or automatic resets need a different
 [capture point](#where-to-record). Don't reconstruct a missing substep
 from two observations.
+
+### FetchPush-v4
+
+Use the `fetch` extra for the native Gymnasium Robotics environment. It
+includes Gymnasium Robotics 1.4.3. For a checkout, install `'.[fetch]'`.
+
+```sh
+python -m pip install 'faultline-robotics[fetch]==0.1.0a9'
+faultline-robotics init --example fetch
+python fetch_push.py runs/fetch
+```
+
+Open `runs/fetch/report/index.html`. Both runs should reach the goal.
+In our MuJoCo 3.3.7 run the gentle push peaked at **462.3 N** and the fast
+push reached **1,051.1 N at step 447**. Checking only the 25 Hz action
+boundaries would have shown zero gripper-to-block force on the fast run.
+These values depend on the simulator. We chose seed 4 and the 800 N limit
+to illustrate a regression. They do not establish a safe load for hardware.
+
+The [example](../src/faultline_robotics/fetch_push.py) exits 0 when the
+expected regression appears. For a CI gate, use the comparison directly.
+It exits 1 when the fast policy breaks the limit.
+
+```sh
+faultline-robotics compare runs/fetch/gentle runs/fetch/fast
+```
+
+To use your own policy, replace the controller in the example. Keep
+`control_interval=env.unwrapped.n_substeps` (20) and set
+`steps=1 + remaining_actions * control_interval`. After five warm-up
+actions, the standard episode has 45 left. The baseline and 900 physics
+steps give 901 readings. The success check uses the block's distance
+from the sampled goal at the end of the budget. Reaching the goal early
+does not terminate this environment.
+
+Faultline records step 20 of each action **before** Fetch resets the finger
+positions. The environment then runs its usual callback and returns its
+own observation and reward. The goal and threshold are part of the start
+identity, even when you supply simulator comparison inputs. Use the stock
+single-environment `FetchPush-v4` loop. Other Fetch tasks and modified
+physics loops need [explicit substep capture](#gymnasium-with-physics-substeps).
 
 ### When success ends an episode
 
@@ -132,7 +174,7 @@ Use a separate environment from robosuite because these examples use
 different MuJoCo versions.
 
 ```sh
-python -m pip install 'faultline-robotics[gymnasium]==0.1.0a8' 'metaworld==3.1.2'
+python -m pip install 'faultline-robotics[gymnasium]==0.1.0a9' 'metaworld==3.1.2'
 ```
 
 ```python
@@ -154,7 +196,7 @@ Panda on robosuite 1.4.0 and 1.5.2 with MuJoCo 3.3.7. To try the
 examples from scratch, start in a fresh Python 3.11 virtual environment.
 
 ```sh
-python -m pip install 'faultline-robotics[sim]==0.1.0a8' 'robosuite==1.5.2' 'mujoco==3.3.7'
+python -m pip install 'faultline-robotics[sim]==0.1.0a9' 'robosuite==1.5.2' 'mujoco==3.3.7'
 ```
 
 robosuite 1.5.2 pulls in Mink 0.0.5, which requires NumPy 1.x. Use
@@ -204,7 +246,7 @@ In an environment that already runs robosuite 1.4.0 or 1.5.2, copy the
 current directory.
 
 ```sh
-python -m pip install faultline-robotics==0.1.0a8
+python -m pip install faultline-robotics==0.1.0a9
 faultline-robotics init --example robosuite
 python robosuite_reach.py runs/robosuite
 ```
@@ -235,7 +277,7 @@ in an environment that runs robosuite 1.4.0 or 1.5.2 with MuJoCo 3.3.7.
 Start in a new working directory.
 
 ```sh
-python -m pip install faultline-robotics==0.1.0a8
+python -m pip install faultline-robotics==0.1.0a9
 faultline-robotics init --example pickplace
 python robosuite_pickplace.py runs/pickplace
 ```
@@ -284,7 +326,7 @@ If you ran [Test your own policy](../README.md#test-your-own-policy), open
 use an empty directory in your activated Python 3.11+ environment.
 
 ```sh
-python -m pip install 'faultline-robotics[sim]==0.1.0a8'
+python -m pip install 'faultline-robotics[sim]==0.1.0a9'
 faultline-robotics init
 python mujoco_pair.py runs/route
 ```
@@ -388,7 +430,7 @@ arrays you need to retain. `apply_action` writes to the live simulation.
 ## Run a batch of fresh tabletop trials
 
 ```sh
-python -m pip install 'faultline-robotics[sim]==0.1.0a8'
+python -m pip install 'faultline-robotics[sim]==0.1.0a9'
 faultline-robotics sweep bump clean runs/batch --trials 10 --seed 0
 ```
 

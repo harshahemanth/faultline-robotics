@@ -129,6 +129,7 @@ def check_install(artifact: Path) -> None:
             ("drawer", "mujoco_drawer.py"),
             ("robosuite", "robosuite_reach.py"),
             ("gymnasium", "gymnasium_buttons.py"),
+            ("fetch", "fetch_push.py"),
             ("rules", "custom_rules.py"),
             ("pickplace", "robosuite_pickplace.py"),
             ("follow-up", "mujoco_follow_up.py"),
@@ -139,6 +140,7 @@ def check_install(artifact: Path) -> None:
             ).read_bytes()
         assert "PickPlace" in run(python, "-I", "robosuite_pickplace.py", "--help")
         assert "Confirm" in run(python, "-I", "gymnasium_buttons.py", "--help")
+        assert "FetchPush-v4" in run(python, "-I", "fetch_push.py", "--help")
         assert "interlock" in run(python, "-I", "custom_rules.py", "--help")
         report = work / "faultline-demo" / "report"
         result = json.loads((report / "comparison.json").read_text())
@@ -195,6 +197,10 @@ def quickstart_commands() -> tuple[str, str, str, str]:
         f"python -m pip install '{DIST}[gymnasium]=={VERSION}'\n"
         f"{DIST} init --example rules\npython custom_rules.py runs/rules"
     )
+    fetch = (
+        f"python -m pip install '{DIST}[fetch]=={VERSION}'\n"
+        f"{DIST} init --example fetch\npython fetch_push.py runs/fetch"
+    )
     reach_install = f"python -m pip install '{DIST}[gymnasium]=={VERSION}' 'metaworld==3.1.2'"
     panda_install = (
         f"python -m pip install '{DIST}[sim]=={VERSION}' 'robosuite==1.5.2' 'mujoco==3.3.7'"
@@ -204,14 +210,14 @@ def quickstart_commands() -> tuple[str, str, str, str]:
         for baseline, candidate, output, _, _ in COMPARISONS
     )
     for filename, blocks in (
-        ("README.md", (demo, gymnasium, route, drawer, follow, *checks)),
-        ("PYPI.md", (demo, gymnasium, rules, route, dashboard, drawer, follow, *checks)),
+        ("README.md", (demo, gymnasium, fetch, route, drawer, follow, *checks)),
+        ("PYPI.md", (demo, gymnasium, fetch, rules, route, dashboard, drawer, follow, *checks)),
         ("docs/rules.md", (rules,)),
         ("docs/follow-up.md", (f"python -m pip install '{DIST}[sim]=={VERSION}'\n{follow}",)),
         ("docs/tasks.md", (drawer,)),
         (
             "docs/integrations.md",
-            (route, panda, pickplace, gymnasium, reach_install, panda_install),
+            (route, panda, pickplace, gymnasium, fetch, reach_install, panda_install),
         ),
     ):
         page = (ROOT / filename).read_text(encoding="utf-8")

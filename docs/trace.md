@@ -19,7 +19,7 @@ recording with gaps or missing measurements still goes through scoring.
 | [Fixed-length task](#task-format-v2) | `faultline.trace/2` | Yes |
 | [Native terminal signal](#terminal-tasks-v3) | `faultline.trace/3` | Yes |
 | [Live stop at first success](#first-success-tasks-v4) | `faultline.trace/4` | Yes |
-| [Any task with custom checks](#custom-rules-v5) | `faultline.trace/5` | No |
+| [Tasks with built-in measurements or custom checks](#custom-rules-v5) | `faultline.trace/5` | No |
 
 The first four formats keep their released fields and scoring behavior.
 The [a6 recordings and expected results](../tests/fixtures/a6/) exercise
@@ -55,6 +55,21 @@ the verdict from the recorded column at every step including zero. Missing
 and nonfinite values block a pass. Known violations survive gaps. On a tie
 the original motion checks come first, then custom rules in name order.
 Incompatible definitions prevent pairing.
+
+The [MuJoCo measurement helpers](rules.md#joint-speed-and-position) use
+ordinary v5 numeric rules. No new columns or schema version are needed.
+The `version` field starts with `faultline.mj/1:` and includes the
+measurement kind, body or joint names and where applicable, aggregation
+or bounds. Keep that prefix for the built-in helpers. The live recorder
+checks the complete definition against its model. An offline reader
+treats the version as an opaque string. Changing the aggregation, units,
+selector, bounds or limit prevents pairing.
+
+Force readings are sums or maxima of matching normal forces in newtons
+at one physics step. Speed is absolute. The position reading is the
+nonnegative distance outside the inclusive range with a limit of zero.
+Rescoring uses the saved scalar. It cannot recover individual contacts
+from a sum or add new measurements to a pose-only recording.
 
 ### Recordings from the experimental custom v4 writer
 

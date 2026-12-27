@@ -27,7 +27,7 @@ Use an empty directory and a Python 3.11+ virtual environment. The
 `sim` extra includes MuJoCo.
 
 ```sh
-python -m pip install 'faultline-robotics[sim]==0.1.0a8'
+python -m pip install 'faultline-robotics[sim]==0.1.0a9'
 faultline-robotics demo drawer
 ```
 
@@ -95,7 +95,7 @@ modifying it. Never call `mj_step` inside the callback.
 ## Record from another simulator
 
 This short, synthetic example needs only the base package
-(`python -m pip install faultline-robotics==0.1.0a8`). Replace the loop
+(`python -m pip install faultline-robotics==0.1.0a9`). Replace the loop
 with real physics readings in your application.
 
 ```python
@@ -154,7 +154,7 @@ The [MuJoCo example](../examples/upright.py) lives in the repository.
 Run it from the repository root with the `sim` extra installed.
 
 ```sh
-python -m pip install 'faultline-robotics[sim]==0.1.0a8'
+python -m pip install 'faultline-robotics[sim]==0.1.0a9'
 python examples/upright.py runs/bottle
 ```
 
