@@ -7,6 +7,7 @@ import xml.etree.ElementTree as ET
 from pathlib import Path
 
 from .compare import EXIT
+from .measurements import is_measurement_version
 from .upright import stays_upright
 
 
@@ -24,7 +25,9 @@ def crossing_values(value: float, limit: float) -> tuple[str, str]:
 
 
 def rule_evidence(event):
-    label = f"{event['name']} (version {event['version']})"
+    label = event["name"]
+    if not is_measurement_version(event["version"]):
+        label += f" (version {event['version']})"
     if event["rule"] == "predicate":
         return f"{label} returned false"
     value, limit = crossing_values(event["value"], event["limit"])

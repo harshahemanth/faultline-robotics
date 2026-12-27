@@ -11,6 +11,7 @@ from .integration import (
     capture_isaac,
     evaluate_mujoco,
 )
+from .measurements import joint_position_limit, max_contact_force, max_joint_speed
 from .reporting import save_report
 from .robosuite_recorder import RobosuiteRecorder
 from .scoring import MotionCheck, Outcome, Report, RuleCheck, RuleViolation, TaskReport, score
@@ -56,7 +57,10 @@ __all__ = [
     "compare",
     "evaluate_mujoco",
     "inspect_follow_up",
+    "joint_position_limit",
     "load",
+    "max_contact_force",
+    "max_joint_speed",
     "save",
     "save_report",
     "score",

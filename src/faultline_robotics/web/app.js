@@ -489,7 +489,10 @@
           time(first.step * (check.first_observed ? b : a).dt) + ")");
       }
       if (metric.measured && first) reading.textContent += " · Measured " + format(first.value);
-      if (check.name) reading.textContent += " · Rule version " + check.version;
+      if (check.name) {
+        reading.textContent += check.version?.startsWith("faultline.mj/1:")
+          ? " · MuJoCo measurement v1" : " · Rule version " + check.version;
+      }
       if (check.rule === "tilt_rad" && check.local_up) {
         if (first) reading.textContent += " · Measured " + format(first.value);
         const axis = check.local_up.map(v => Number(v.toPrecision(4))).join(", ");

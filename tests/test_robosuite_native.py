@@ -1,6 +1,7 @@
 """Compare native Panda recordings with independent post-integration captures."""
 
 from copy import copy, deepcopy
+from math import fsum
 
 import numpy as np
 import pytest
@@ -11,7 +12,10 @@ from faultline_robotics import (
     Rule,
     Task,
     compare,
+    joint_position_limit,
     load,
+    max_contact_force,
+    max_joint_speed,
     score,
 )
 from faultline_robotics import robosuite_reach as reach
@@ -114,13 +118,18 @@ def test_native_reach_preserves_observations_and_matches_direct_recording(
 def test_panda_force_and_sensor_rules_match_each_native_physics_step(tmp_path, lite):
     import mujoco as mj
 
-    def contact(data):
+    def contact(data, body=None):
         wrench = np.empty(6)
-        total = 0.0
+        forces = []
         for index in range(data.ncon):
+            if (
+                body is not None
+                and body not in data.model.geom_bodyid[data.contact[index].geom]
+            ):
+                continue
             mj.mj_contactForce(data.model, data, index, wrench)
-            total += wrench[0]
-        return total
+            forces.append(wrench[0])
+        return fsum(forces)
 
     def wrist(data):
         return np.linalg.norm(data.sensordata[wrist_slice])
@@ -132,11 +141,15 @@ def test_panda_force_and_sensor_rules_match_each_native_physics_step(tmp_path, l
         index = np.flatnonzero(model.sensor_type == mj.mjtSensor.mjSENS_FORCE)[0]
         start = model.sensor_adr[index]
         wrist_slice = slice(start, start + 3)
+        cube_force = max_contact_force("cube_main", newtons=0.001)
+        cube_id = model.body("cube_main").id
+        total = Rule("contact", "1", 0.001, "N")
+        wrist_force = Rule("wrist", "1", 0.001, "N")
         task = Task(
             steps=26,
             control_interval=25,
             completion_id="finite-state-v1",
-            rules=(Rule("contact", "1", 0.001, "N"), Rule("wrist", "1", 0.001, "N")),
+            rules=(cube_force, total, wrist_force),
         )
         expected = []
         update = env._update_observables
@@ -144,7 +157,7 @@ def test_panda_force_and_sensor_rules_match_each_native_physics_step(tmp_path, l
         def reference():
             sample = copy(live)
             mj.mj_forward(model, sample)
-            expected.append((contact(sample), wrist(sample)))
+            expected.append((contact(sample, cube_id), contact(sample), wrist(sample)))
 
         def observe(*args, **kwargs):
             reference()
@@ -168,7 +181,9 @@ def test_panda_force_and_sensor_rules_match_each_native_physics_step(tmp_path, l
 
     assert len(expected) == task.steps and report.verdict == "FAIL"
     trace = load(tmp_path / "panda")
-    for rule, values in zip(task.rules, np.asarray(expected).T, strict=True):
+    for rule, values in zip(
+        (cube_force, total, wrist_force), np.asarray(expected).T, strict=True
+    ):
         assert max(values) > 0.001
         np.testing.assert_array_equal(trace.samples[rule.column].to_numpy(), values)
 
@@ -176,11 +191,19 @@ def test_panda_force_and_sensor_rules_match_each_native_physics_step(tmp_path, l
 def test_arm_rules_match_native_joint_velocities_between_actions(tmp_path):
     """Compare scratch-state readings with the live Panda at each sensor update."""
     limit = 0.05
+    elbow = "robot0_joint4"
+    joint_speed = max_joint_speed(elbow, rad_s=limit)
+    position = joint_position_limit(elbow, radians=(-2, 0))
     task = Task(
         steps=251,
         control_interval=25,
         completion_id="finite-state-v1",
-        rules=(Rule("speed", "1", limit, "rad/s"), Rule("within limit", "1")),
+        rules=(
+            Rule("speed", "1", limit, "rad/s"),
+            Rule("within limit", "1"),
+            joint_speed,
+            position,
+        ),
     )
 
     def speed(data):
@@ -190,11 +213,16 @@ def test_arm_rules_match_native_joint_velocities_between_actions(tmp_path):
     try:
         _, settled = reach.prepare(env)
         live = env.sim.data._data
-        reference = [speed(live)]
+
+        def sample():
+            joint = live.joint(elbow)
+            return speed(live), abs(joint.qvel[0]), max(0, joint.qpos[0], -2 - joint.qpos[0])
+
+        reference = [sample()]
         update = env._update_observables
 
         def observe(*args, **kwargs):
-            reference.append(speed(live))
+            reference.append(sample())
             return update(*args, **kwargs)
 
         env._update_observables = observe
@@ -215,9 +243,13 @@ def test_arm_rules_match_native_joint_velocities_between_actions(tmp_path):
 
     trace = load(tmp_path / "probe")
     assert len(reference) == task.steps and report == score(trace)
-    np.testing.assert_array_equal(trace.samples["speed.reading"].to_numpy(), reference)
-    passed = np.asarray(reference) <= limit
+    speeds, joint_speeds, distances = np.asarray(reference).T
+    np.testing.assert_array_equal(trace.samples[joint_speed.column].to_numpy(), joint_speeds)
+    np.testing.assert_array_equal(trace.samples[position.column].to_numpy(), distances)
+    np.testing.assert_array_equal(trace.samples["speed.reading"].to_numpy(), speeds)
+    passed = speeds <= limit
     np.testing.assert_array_equal(trace.samples["within limit.reading"].to_numpy(), passed)
     first = np.flatnonzero(~passed)[0]
     assert 0 < first < task.control_interval
-    assert all(check.first_observed.step == first for check in report.checks)
+    original = [check for check in report.checks if check.name in ("speed", "within limit")]
+    assert len(original) == 2 and all(check.first_observed.step == first for check in original)

@@ -14,6 +14,7 @@ from typing import TYPE_CHECKING
 import numpy as np
 
 from .follow_up import FollowUp, FollowUpRecorder
+from .measurements import bind_measurement
 from .scoring import Report, score
 from .trace import (
     EpisodeEnd,
@@ -162,6 +163,7 @@ class MujocoRecorder:
 
     Construct at the settled start. Capture step 0 before the first action, then
     capture every physics step. Use released for a Scenario or completed for a Task.
+    Force and joint helpers bind to the model. Supply readings for custom rules only.
     Measurement callbacks share a refreshed, read-only scratch state per sample.
     Stop on False and save the partial recording so the lost evidence is visible.
     """
@@ -190,12 +192,21 @@ class MujocoRecorder:
         if not np.isclose(scenario.dt, model.opt.timestep, atol=1e-12, rtol=0):
             raise ValueError("Scenario timestep differs from MuJoCo")
         settled = _settled_flag(settled)
-        expected = (
-            {rule.name for rule in scenario.rules} if isinstance(scenario, Task) else set()
-        )
-        self._readings = dict(readings) if readings is not None else {}
-        if expected != self._readings.keys() or not all(map(callable, self._readings.values())):
-            raise ValueError("Pass one readings callback for each declared rule and no others")
+        custom = dict(readings) if readings is not None else {}
+        expected: set[str] = set()
+        self._readings: dict[str, Callable[[mj.MjData], Reading]] = {}
+        if isinstance(scenario, Task):
+            for rule in scenario.rules:
+                reader = bind_measurement(model, rule)
+                if reader is None:
+                    expected.add(rule.name)
+                else:
+                    self._readings[rule.name] = reader
+        if expected != custom.keys() or not all(map(callable, custom.values())):
+            raise ValueError(
+                "Pass one readings callback per custom Rule and none for built-in measurements"
+            )
+        self._readings.update(custom)
         if isinstance(scenario, Task):
             if not callable(completed) or released is not None:
                 raise ValueError("Task requires a completed callback and no released callback")

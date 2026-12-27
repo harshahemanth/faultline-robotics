@@ -16,6 +16,7 @@ from . import libero, reporting, sweep
 from .controllers import CONTROLLERS
 from .demo import CASES, example, paired_demo
 from .follow_up import FILENAME, gated_verdict, inspect_follow_up, requested_follow_up
+from .measurements import is_measurement_version
 from .scoring import Outcome, Report, RuleCheck, RuleViolation, TaskReport, score
 from .trace import Task, load, save
 
@@ -29,7 +30,7 @@ def _millimeters(meters: float) -> str:
 def main(argv=None) -> int:
     parser = argparse.ArgumentParser(
         prog="faultline-robotics",
-        description="Check task completion and unwanted object motion in simulation.",
+        description="Check task completion, object motion, forces and joint limits in simulation.",
         epilog="Try faultline-robotics demo to generate a comparison and an offline HTML report.",
     )
     try:
@@ -361,9 +362,12 @@ def main(argv=None) -> int:
                 if isinstance(check, RuleCheck):
                     if check.limit is not None:
                         detail += f" (limit {check.limit:g} {check.unit})"
-                    print(
-                        f"  {check.name} [{check.version}] {check.rule}  {check.outcome}{detail}"
+                    revision = (
+                        "built-in v1"
+                        if is_measurement_version(check.version)
+                        else check.version
                     )
+                    print(f"  {check.name} [{revision}] {check.rule}  {check.outcome}{detail}")
                     continue
                 if check.rule == "tilt_rad":
                     detail += f" (limit {check.limit:.6g} rad, local +Z against world +Z)"

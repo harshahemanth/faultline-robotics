@@ -11,6 +11,7 @@ from faultline_robotics import (
     Task,
     compare,
     load,
+    max_joint_speed,
     score,
 )
 
@@ -103,13 +104,14 @@ def _drawer_run(path, pull):
             return np.linalg.norm(handle - goal) <= 0.03
 
         speed = Rule("Drawer speed", "1", max_value=0.65, unit="m/s")
+        automatic = max_joint_speed("goal_slidey", m_s=0.65)
         task = Task(
             steps=1 + max_actions * sim.frame_skip,
             dt=float(sim.model.opt.timestep),
             control_interval=sim.frame_skip,
             completion_id="open-within-3cm-v1",
             early_success_key="success",
-            rules=(speed,),
+            rules=(speed, automatic),
         )
         recording = GymnasiumRecorder(
             env,
@@ -128,6 +130,8 @@ def _drawer_run(path, pull):
                 break
         assert terminated and not truncated and info["success"] == 1.0
         result = recording.save(path)
+        samples = load(path).samples
+        assert samples[automatic.column].equals(samples[speed.column])
         assert result.completion == "PASS"
         return result
 

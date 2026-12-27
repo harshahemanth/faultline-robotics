@@ -16,6 +16,7 @@ from faultline_robotics import (
     Task,
     evaluate_mujoco,
     load,
+    max_contact_force,
     score,
 )
 
@@ -172,7 +173,11 @@ def test_impact_agrees_with_native_touch_sensor_without_stepping_live_data(loop,
         steps=11,
         control_interval=5,
         completion_id="finite",
-        rules=tuple(Rule(name, "1", 5, "N") for name in ("normal", "touch", "external")),
+        rules=(
+            *(Rule(name, "1", 5, "N") for name in ("normal", "touch", "external")),
+            max_contact_force("weight", "world", newtons=5),
+            max_contact_force("weight", newtons=5, aggregation="max"),
+        ),
     )
 
     def completed(data):
