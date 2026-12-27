@@ -1,18 +1,23 @@
 # Changelog
 
-## Unreleased
+## 0.1.0a7 · Check joint speeds and custom conditions
 
-- Recorders accept a scalar NumPy boolean as `settled`. A failed start
-  check still blocks a pass. [The Meta-World integration](docs/rules.md#add-a-rule-to-an-existing-gymnasium-loop)
-  shows how to check a drawer's speed in an existing policy loop.
-- [Custom checks](docs/rules.md) record versioned predicates and numeric
-  readings at every physics step in `faultline.trace/5`. Rescoring uses
-  saved values without importing callbacks. Try `faultline-robotics init --example rules`
-  from this checkout. Version 0.1.0a6 rejects v5 with `Unsupported trace schema`.
-- Preserve [v1 through v4](docs/trace.md#choosing-a-format), including the
-  released v4 first-success contract. A label that conflicts with the fields
-  or sample columns raises an error. For [experimental custom v4 files](docs/trace.md#recordings-from-the-experimental-custom-v4-writer),
-  keep the originals and record new v5 copies. Do not change the labels.
+- [Add a custom check to your policy loop](https://github.com/harshahemanth/faultline-robotics/blob/v0.1.0a7/docs/rules.md#add-a-rule-to-an-existing-gymnasium-loop).
+  Record a boolean condition or a numeric measurement at every physics
+  step, with or without protected objects. In the Meta-World example,
+  three controllers open the drawer. Only the fastest exceeds the speed limit.
+- The CLI, GitHub Action and offline report identify the first failed
+  check. To try the interlock and speed checks, install the `gymnasium` extra
+  and run `faultline-robotics init --example rules`.
+- Recorders now accept a scalar NumPy boolean for `settled`. A failed
+  start check still blocks a pass.
+- Custom checks use [trace v5](https://github.com/harshahemanth/faultline-robotics/blob/v0.1.0a7/docs/trace.md#custom-rules-v5).
+  Rescoring reads saved values without importing callbacks. Upgrade your
+  readers and CI before using v5. Version 0.1.0a6 reports `Unsupported trace schema`.
+- Recordings from v1 through v4 retain their scoring rules. V4 remains
+  the first-success format. A mismatch between a label and the fields or
+  columns raises an error. Keep any [experimental custom v4 originals](https://github.com/harshahemanth/faultline-robotics/blob/v0.1.0a7/docs/trace.md#recordings-from-the-experimental-custom-v4-writer)
+  and re-record in a new directory. Do not relabel those files.
 
 ## 0.1.0a6 · Compare simulator versions and check what happens after success
 

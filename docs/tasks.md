@@ -6,9 +6,8 @@ step. You can use a drawer joint, a switch or your environment's own
 success predicate. Use [Scenario](integrations.md) if you want Faultline
 to check a target's position and release state for you.
 
-The development checkout also supports [custom Python checks](rules.md).
-You can record conditions and numeric limits alongside motion checks or
-use them alone on a task with no protected object.
+Use [custom Python checks](rules.md) to record conditions and numeric limits
+alongside motion checks or on a task with no protected object.
 
 If your environment stops immediately on success, configure
 [verified early termination](integrations.md#when-success-ends-an-episode).
@@ -28,7 +27,7 @@ Use an empty directory and a Python 3.11+ virtual environment. The
 `sim` extra includes MuJoCo.
 
 ```sh
-python -m pip install 'faultline-robotics[sim]==0.1.0a6'
+python -m pip install 'faultline-robotics[sim]==0.1.0a7'
 faultline-robotics demo drawer
 ```
 
@@ -96,7 +95,7 @@ in your simulator. Never call `mj_step` inside the callback.
 ## Record from another simulator
 
 This short, synthetic example needs only the base package
-(`python -m pip install faultline-robotics==0.1.0a6`). Replace the loop
+(`python -m pip install faultline-robotics==0.1.0a7`). Replace the loop
 with real physics readings in your application.
 
 ```python
@@ -155,7 +154,7 @@ The [MuJoCo example](../examples/upright.py) lives in the repository.
 Run it from the repository root with the `sim` extra installed.
 
 ```sh
-python -m pip install 'faultline-robotics[sim]==0.1.0a6'
+python -m pip install 'faultline-robotics[sim]==0.1.0a7'
 python examples/upright.py runs/bottle
 ```
 

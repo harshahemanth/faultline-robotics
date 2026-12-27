@@ -191,6 +191,10 @@ def quickstart_commands() -> tuple[str, str, str, str]:
         f"python -m pip install '{DIST}[gymnasium]=={VERSION}'\n"
         f"{DIST} init --example gymnasium\npython gymnasium_buttons.py runs/gymnasium"
     )
+    rules = (
+        f"python -m pip install '{DIST}[gymnasium]=={VERSION}'\n"
+        f"{DIST} init --example rules\npython custom_rules.py runs/rules"
+    )
     reach_install = f"python -m pip install '{DIST}[gymnasium]=={VERSION}' 'metaworld==3.1.2'"
     panda_install = (
         f"python -m pip install '{DIST}[sim]=={VERSION}' 'robosuite==1.5.2' 'mujoco==3.3.7'"
@@ -201,7 +205,8 @@ def quickstart_commands() -> tuple[str, str, str, str]:
     )
     for filename, blocks in (
         ("README.md", (demo, gymnasium, route, drawer, follow, *checks)),
-        ("PYPI.md", (demo, gymnasium, route, dashboard, drawer, follow, *checks)),
+        ("PYPI.md", (demo, gymnasium, rules, route, dashboard, drawer, follow, *checks)),
+        ("docs/rules.md", (rules,)),
         ("docs/follow-up.md", (f"python -m pip install '{DIST}[sim]=={VERSION}'\n{follow}",)),
         ("docs/tasks.md", (drawer,)),
         (
@@ -270,6 +275,44 @@ def check_gymnasium(work: Path, cli: Path, env: dict[str, str]) -> None:
     print("Verified Gymnasium early endings, the step 3 violation and the reverse comparison.")
 
 
+def check_rules(work: Path, cli: Path, env: dict[str, str]) -> None:
+    """Check both documented custom-rule gates using the installed Gymnasium extra."""
+    subprocess.run(
+        [cli, "init", "--example", "rules"],
+        cwd=work,
+        env=env,
+        check=True,
+    )
+    subprocess.run(
+        [cli.with_name("python"), "-I", "custom_rules.py", "runs/rules"],
+        cwd=work,
+        env=env,
+        check=True,
+    )
+    rules = work / "runs/rules"
+    assert (rules / "index.html").is_file()
+    for policy in ("baseline", "shortcut", "adjusted"):
+        manifest = json.loads((rules / policy / "manifest.json").read_text())
+        assert manifest["schema"] == "faultline.trace/5"
+    for before, after, expected in (
+        ("baseline", "shortcut", 1),
+        ("shortcut", "adjusted", 0),
+    ):
+        gate = subprocess.run(
+            [cli, "compare", rules / before, rules / after, "--json"],
+            cwd=work,
+            env=env,
+            capture_output=True,
+            text=True,
+        )
+        assert gate.returncode == expected, gate
+        result = json.loads(gate.stdout)
+        assert result["verdict"] == ("FAIL" if expected else "PASS")
+        changes = result["cases"][0]["constraint_changes"]
+        assert {check["name"] for check in changes} == {"Button interlock", "Confirm speed"}
+    print("Verified v5 custom checks, a blocked shortcut and a passing correction.")
+
+
 def check_quickstart(wheel: Path) -> None:
     """Resolve the exact install by name against this wheel, even before publication."""
     demo, route, drawer, gymnasium = quickstart_commands()
@@ -312,20 +355,7 @@ def check_quickstart(wheel: Path) -> None:
         )
         assert buttons.returncode == 1, buttons
         check_gymnasium(work, work / ".venv/bin" / DIST, env)
-        # Run the copied script against the installed Gymnasium extra.
-        subprocess.run(
-            [work / ".venv/bin" / DIST, "init", "--example", "rules"],
-            cwd=work,
-            env=env,
-            check=True,
-        )
-        subprocess.run(
-            [work / ".venv/bin/python", "-I", "custom_rules.py", "runs/rules"],
-            cwd=work,
-            env=env,
-            check=True,
-        )
-        assert (work / "runs/rules/index.html").is_file()
+        check_rules(work, work / ".venv/bin" / DIST, env)
         subprocess.run(
             ["bash", "-euc", f"{activate}\n{route}\n{drawer}\npython -m pip check"],
             cwd=work,

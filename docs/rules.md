@@ -13,12 +13,13 @@ Already have a Gymnasium loop? [Add a rule to your own policy](#add-a-rule-to-an
 
 ## Run the example
 
-Custom rules require this development checkout. The released 0.1.0a6
-reader rejects v5 recordings. Activate a Python 3.11+ virtual environment
-and run these commands from the repository root.
+Use Python 3.11+ and an empty directory. Install the `gymnasium` extra
+in your virtual environment. If you're testing a source checkout, run
+`python -m pip install '.[gymnasium]'` at its root instead of the first
+command below.
 
 ```sh
-python -m pip install '.[gymnasium]'
+python -m pip install 'faultline-robotics[gymnasium]==0.1.0a7'
 faultline-robotics init --example rules
 python custom_rules.py runs/rules
 ```
@@ -43,7 +44,7 @@ faultline-robotics compare runs/rules/shortcut runs/rules/adjusted
 
 ## Add a rule to an existing Gymnasium loop
 
-Use this checkout with the `gymnasium` extra. Keep your reset, settle
+Use Faultline 0.1.0a7 or later with the `gymnasium` extra. Keep your reset, settle
 check and policy. In [Meta-World Drawer Open](../tests/test_metaworld_native.py),
 all three controllers open the drawer. The faster controller exceeds
 our example limit of 0.65 m/s. The adjusted pull stays within it.
@@ -93,7 +94,7 @@ unit. Equality passes. Use `None` when a reading is unavailable.
 Numeric limits and readings use float64. The recorder rejects integers
 that would lose precision, so rescale large counters before recording.
 
-This short example uses only the base package from this checkout.
+This short example uses only the base package.
 Replace the illustrative readings with values from your simulator.
 
 ```python
@@ -151,6 +152,8 @@ Give each rule a stable name and change its version whenever the reading
 logic changes. The two sides must agree on name, version, units and limit.
 Faultline cannot detect a callback change if the producer reuses its
 version. The [v5 trace](trace.md#custom-rules-v5) contains the readings.
+Use Faultline 0.1.0a7 or later to read these files, including in CI.
+Version 0.1.0a6 reports `Unsupported trace schema`.
 Opening or rescoring it never imports a callback. A saved predicate can
 show when it was false. To evaluate a different predicate, record again.
 

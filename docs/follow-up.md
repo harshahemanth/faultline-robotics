@@ -10,7 +10,7 @@ first observed loss and whether the task was complete at the end.
 From an empty directory with Python 3.11 or newer, run the following.
 
 ```sh
-python -m pip install 'faultline-robotics[sim]==0.1.0a6'
+python -m pip install 'faultline-robotics[sim]==0.1.0a7'
 faultline-robotics init --example follow-up
 python mujoco_follow_up.py runs/follow-up
 ```

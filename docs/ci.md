@@ -61,7 +61,11 @@ the following step. To try it, run a workflow from your own checkout with
 The Action uses the same gates as the CLI. Keep `gate: all` to block every
 candidate failure. The warning above also applies to `gate: regressions`.
 
-Version `0.1.0a6` adds two optional inputs that match the CLI.
+For [custom checks](rules.md), use an Action revision and reader from
+`0.1.0a7` or later. Both recordings must declare the same rules. The
+Action scores the saved v5 readings without running your callbacks.
+
+Version `0.1.0a6` introduced two optional inputs that match the CLI.
 
 | Input | Default | Use |
 | --- | --- | --- |
