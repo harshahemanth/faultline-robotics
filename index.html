@@ -1,0 +1,381 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="dark">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; base-uri 'none'; form-action 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; connect-src 'none'; img-src data:">
+<title>Faultline · The bump the final frame missed</title>
+<meta name="description" content="Compare two simulated robot runs. Inspect the 25 mm bump at step 42, skip to the final frame and see why only one run passes.">
+<meta property="og:title" content="Faultline · The bump the final frame missed">
+<meta property="og:description" content="Both runs reach the goal. Step through the regression and its fix using the synthetic example from Faultline.">
+<meta property="og:type" content="website">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 128 128'%3E%3Crect width='128' height='128' rx='20' fill='%23191d20'/%3E%3Cpath fill='%23ff5726' d='M30 32.5 39.5 23H105V33L96 43.5H55.5V53L49.5 60.5 30 67.5Z M30 72.5 52.5 64.5 59.5 56H95.5V66.5L85.5 77H55.5V98L47 106.5H30Z'/%3E%3C/svg%3E">
+<style>*{box-sizing:border-box}
+:root{color-scheme:dark;--bg:#0d1013;--surface:#14191d;--line:#303941;--ink:#f4f7f6;--secondary:#b2bfc7;--mint:#90e7be;--orange:#ff8963;--blue:#97bfff;--mono:ui-monospace,SFMono-Regular,Consolas,monospace;font:16px/1.5 -apple-system,BlinkMacSystemFont,"Segoe UI",Helvetica,Arial,sans-serif;background:var(--bg);color:var(--ink);font-variant-numeric:tabular-nums}
+body,h1,h2,p,pre{margin:0}
+[hidden]{display:none!important}
+.frame{width:min(1072px,92%);margin:auto}
+header{border-bottom:1px solid #293137}
+nav,footer,.topline,.result,.tabs,.exhibit,.rule,.readings,.scrub,.jumps,.local,button{display:flex;align-items:center}
+nav{height:70px;gap:28px;font-weight:550;font-size:14px}
+a{color:inherit;text-decoration:none}
+a:hover{text-decoration:underline;text-underline-offset:4px}
+a span{color:var(--secondary)}
+.brand{width:146px;margin-right:auto}
+.brand svg,#table,#chart{display:block;width:100%}
+.intro{padding:34px 0 26px}
+.eyebrow{color:var(--orange);font:600 12px/1.5 var(--mono);text-transform:uppercase;letter-spacing:.1em}
+h1{letter-spacing:-.045em;line-height:1.08;font-weight:640;font-size:clamp(32px,4.3vw,50px);margin:8px 0 13px}
+.intro p:last-child{color:#c7d1d7;font-size:clamp(16px,1.6vw,18px);max-width:760px;line-height:1.48}
+strong{color:var(--ink)}
+#demo{background:var(--surface);border:1px solid var(--line);border-radius:17px;overflow:hidden;--tone:var(--orange)}
+#demo.fixed{--tone:var(--mint)}
+.topline,.rule,.readings,.local,footer{justify-content:space-between;gap:12px}
+.topline{padding:14px 24px;border-bottom:1px solid var(--line)}
+.result{gap:12px;font-size:14px;color:var(--secondary)}
+#verdict{display:inline-flex;align-items:center;gap:8px;font:650 15px/1.25 var(--mono);letter-spacing:.04em;color:var(--tone);padding:6px 12px;border:1px solid currentColor;border-radius:6px}
+#verdict::before{content:"";background:currentColor;border-radius:50%;width:8px;height:8px}
+button{justify-content:center;gap:7px;font:550 14px/1.2 -apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;background:#20272d;color:var(--ink);border:1px solid #3b454e;border-radius:7px;min-height:38px;padding:8px 14px;cursor:pointer}
+button:hover{background:#2d3740;border-color:#657684}
+button:focus-visible,a:focus-visible,input:focus-visible{outline:3px solid var(--blue);outline-offset:3px}
+.tabs{border-radius:9px;background:#0b0e11;gap:2px;padding:4px}
+.tabs button{background:transparent;color:#b9c6cf;border-color:transparent;padding-inline:20px;min-height:34px}
+.tabs button[aria-pressed=true]{color:#0d1215;background:#ecf1f3;border-color:#fff}
+.tabs button[aria-pressed=false]:hover{color:white;background:#283137}
+.exhibit{align-items:stretch}
+.scene{width:64%;background:#10171d;display:grid;align-items:center}
+#table{font-family:var(--mono);font-size:16px}
+.diagram-label{font-weight:500}
+g.diagram-label{fill:#d3dce3}
+h1{text-wrap:balance}
+.hint{font-size:13px;color:var(--secondary);margin-right:auto}
+#fallback{color:var(--ink);max-width:740px;border-left:3px solid var(--orange);padding:8px 16px}
+.checks{width:36%;border-left:1px solid var(--line);padding:clamp(18px,2.6vw,30px);display:flex;flex-direction:column;justify-content:center}
+h2{font-size:19px;font-weight:620;letter-spacing:-.025em}
+.rule{padding:11px 0;border-bottom:1px solid var(--line);font-size:15px}
+.rule b{font:600 14px var(--mono);color:var(--mint)}
+#motion{color:var(--tone)}
+.checks p,.local p,#observation{font-size:15px;line-height:1.5;color:var(--secondary)}
+#explain{margin:14px 0 16px}
+.detail{font-size:14px;color:var(--blue);align-self:flex-start}
+.detail span{color:inherit}
+.time{padding:18px 26px 20px;border-top:1px solid var(--line)}
+.readings h2{font-weight:550;font-size:16px}
+#value{font:600 20px var(--mono);color:var(--ink)}
+#value.over{color:var(--orange)}
+#graph-wrap{position:relative;margin:6px 0 10px}
+#chart{height:96px;font:12px var(--mono);overflow:visible}
+#seek{position:absolute;inset:0;margin:0;width:100%;height:100%;cursor:ew-resize;opacity:0;touch-action:pan-y}
+#graph-wrap:focus-within{outline:2px solid var(--blue);outline-offset:2px;border-radius:4px}
+#play{min-width:91px;justify-content:center}
+.scrub{gap:16px}
+.clock{font:14px var(--mono);color:#d2dbe1}
+.jumps{margin-left:auto;gap:8px}
+.jumps button[aria-pressed=true]{color:var(--ink);background:#32404c;border-color:#75889a}
+#observation{padding-top:15px;border-top:1px solid var(--line);margin-top:16px}
+.local{margin:38px 0;gap:24px}
+.local h2{font-size:24px}
+.local p{margin-top:6px}
+code{font: .92em/1.7 var(--mono);color:#dae2e8;word-break:break-word}
+pre{font-size:15px;background:#12181d;white-space:pre-wrap;border:1px solid var(--line);padding:17px 22px;min-width:0;border-radius:10px}
+footer{border-top:1px solid var(--line);padding:22px 0 38px;color:var(--secondary);font-size:13px}
+footer a{color:var(--blue)}
+@media(max-width:865px){
+ .scene{width:58%;overflow:hidden}
+ .checks{width:42%;padding:20px}
+ .checks p,.rule{font-size:14px}
+ .scene #table{width:100%;min-width:0}
+ .local{flex-direction:column;align-items:stretch;gap:15px;margin:28px 0}
+ #table{font-size:18px}
+}
+@media(max-width:700px){
+ nav{height:55px;gap:15px;font-size:13px}
+ .brand{width:117px}
+ .intro{padding:23px 0 19px}
+ .eyebrow{font-size:11px}
+ h1{font-size:clamp(29px,7.4vw,38px);margin:6px 0 10px}
+ .intro p:last-child{font-size:15px}
+ .topline{padding:11px 14px}
+ .tabs button{padding:7px 13px;min-height:35px}
+ #verdict{font-size:13px;padding:6px 9px}
+ .exhibit{display:contents}
+ #demo{display:flex;flex-direction:column;border-radius:13px}
+ .scene,.checks{width:100%}
+ .checks{order:3;border:0;border-top:1px solid var(--line);padding:16px}
+ .checks h2{font-size:17px}
+ .rule{padding:9px 0}
+ #explain{margin:12px 0}
+ #table{font-size:20px}
+ .time{padding:14px 16px 16px}
+ .scrub{flex-wrap:wrap;justify-content:space-between;gap:10px}
+ .jumps{margin:0;width:100%}
+ .jumps button{flex:1;min-height:40px}
+ .clock{font-size:13px}
+ .ci,.hint{display:none}
+ #chart{height:78px}
+ .readings h2{font-size:15px}
+ #value{font-size:17px}
+ #observation{font-size:14px;margin-top:13px;padding-top:12px}
+ footer{align-items:flex-start;flex-direction:column}
+ pre{font-size:14px;padding:15px}
+}
+@media(max-width:360px){
+ nav{gap:12px;font-size:12px}.brand{width:101px}.time,.topline{padding-inline:12px}
+ .tabs button{padding-inline:10px}.scrub{gap:7px}.jumps button{font-size:13px}
+ .clock{font-size:12px}
+ #play{min-width:75px;padding-inline:8px}
+}
+@media(min-width: 866px) and (max-height:830px){
+ nav{height:54px}
+ .intro{padding:18px 0}
+ h1{font-size:38px;margin:5px 0 8px}
+ .intro p:last-child{font-size:16px;max-width:950px}
+ .topline{padding-block:8px}
+ .checks{padding-block:14px}
+ .time{padding:12px 24px 16px}
+ #chart{height:76px}
+ #observation{margin-top:10px;padding-top:10px}
+}
+</style>
+</head>
+<body>
+<header><nav class="frame" aria-label="Main"><a class="brand" href="https://github.com/harshahemanth/faultline-robotics" aria-label="Faultline on GitHub"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 480 96" role="img" aria-labelledby="title">
+  <title id="title">Faultline</title>
+  <g transform="scale(.75)">
+    <rect x="1" y="1" width="126" height="126" rx="16" fill="#191d20" stroke="#3a4145" stroke-width="1.6"/>
+    <path fill="#ff5726" d="M30 32.5 39.5 23H105V33L96 43.5H55.5V53L49.5 60.5 30 67.5Z
+      M30 72.5 52.5 64.5 59.5 56H95.5V66.5L85.5 77H55.5V98L47 106.5H30Z"/>
+  </g>
+  <g fill="#f3f5f4" fill-rule="evenodd">
+    <path d="M112 81V21L118 15H158V27H126V43H149V55H126V81Z"/>
+    <path d="M154 56.5C154 41.5 163.5 30.5 177 30.5C184 30.5 189 33.2 192.5 37.5V32H205.5V81H192.5V75.5C189 80 184 82.5 177 82.5C163.5 82.5 154 71.5 154 56.5ZM167.5 56.5C167.5 65 172.5 70.5 180 70.5S192.5 65 192.5 56.5 187.5 42.5 180 42.5 167.5 48 167.5 56.5Z"/>
+    <path d="M213.5 32H227V60.1C227 67 230.5 70.5 236.3 70.5C242.5 70.5 247 66.3 247 59V32H260.5V81H247.5V75.5C244.4 79.8 239.3 82.5 232.4 82.5C220.2 82.5 213.5 75 213.5 62.4Z"/>
+    <path d="M269 13H282.5V81H269ZM289 32H297V19H310.5V32H323V43H310.5V63.8C310.5 68.5 313.2 70 317.3 70H323V81H314.2C302 81 297 75.5 297 64.6V43H289ZM330 13H343.5V81H330ZM352.5 32H366V81H352.5Z"/>
+    <path d="M374.5 32H387.5V37.6C390.8 33.4 396 30.5 402.9 30.5C414.8 30.5 421.8 38.2 421.8 50.7V81H408.3V52.8C408.3 46.2 405 42.5 399 42.5C392.5 42.5 388 46.9 388 54.2V81H374.5Z"/>
+    <path d="M478 60.6H441.5C442.6 67.8 447.4 71.8 454.6 71.8C459.8 71.8 463.5 69.7 466 65.8L477 71.2C472.6 78.5 464.6 82.5 454.2 82.5C438.5 82.5 428 71.8 428 56.5C428 41.5 438.9 30.5 453.5 30.5C468.7 30.5 478.3 41.2 478.3 56.4ZM441.7 51.5H465.1C464.2 45.4 459.8 41.1 453.5 41.1C447.6 41.1 443.1 44.9 441.7 51.5Z"/>
+  </g>
+  <path fill="#ff5726" d="M352 16.5 356 12.5H366.5V22L362.5 26H352Z"/>
+</svg>
+</a>
+<a href="#run">Run locally</a>
+<a href="https://github.com/harshahemanth/faultline-robotics">GitHub <span aria-hidden="true">↗</span></a>
+</nav></header>
+<main class="frame">
+<section class="intro">
+  <p class="eyebrow">Synthetic tabletop demo</p>
+  <h1>The bump the final frame missed</h1>
+  <p>Both robot runs move the blue block to the goal. Faultline also checks whether the cylinder moves more than <strong>10 mm</strong> at any point.</p>
+</section>
+<p id="fallback">The cylinder moves 25 mm at steps 42–44 and returns to its starting position. The first run fails. The fix passes. Enable JavaScript to explore the recording.</p>
+<section id="demo" aria-label="Inspect both runs" hidden>
+  <div class="topline">
+    <div class="tabs" role="group" aria-label="Choose the candidate run">
+      <button id="bad" aria-pressed="true">Regression</button>
+      <button id="good" aria-pressed="false">Fix</button>
+    </div>
+    <div class="result" aria-live="polite"><span class="ci">CI result</span><strong id="verdict"></strong></div>
+  </div>
+  <div class="exhibit">
+    <div class="scene">
+      <svg id="table" viewBox="0 0 650 286" role="img" aria-labelledby="diagram-caption">
+        <title id="diagram-caption">Tabletop positions at the selected step</title>
+        <defs>
+          <pattern id="graph" width="20" height="20" patternUnits="userSpaceOnUse">
+            <path d="M20 0H0V20" fill="none" stroke="#536772" stroke-width=".55" opacity=".65"/>
+            <circle r="1.1" fill="#688390"/>
+          </pattern>
+          <radialGradient id="wash"><stop stop-color="#263e49"/><stop offset="1" stop-color="#10171d"/></radialGradient>
+          <linearGradient id="steel"><stop stop-color="#777e87"/><stop offset=".16" stop-color="#d9dee1"/><stop offset=".38" stop-color="#f0f5f2"/><stop offset=".62" stop-color="#bbc4c9"/><stop offset="1" stop-color="#666f76"/></linearGradient>
+          <linearGradient id="amber"><stop stop-color="#924021"/><stop offset=".24" stop-color="#ff8c56"/><stop offset=".65" stop-color="#fc6935"/><stop offset="1" stop-color="#a63712"/></linearGradient>
+          <linearGradient id="blue"><stop stop-color="#5094ed"/><stop offset="1" stop-color="#2d5fba"/></linearGradient>
+          <radialGradient id="shade"><stop stop-color="#000" stop-opacity=".9"/><stop offset="1" stop-color="#000" stop-opacity="0"/></radialGradient>
+          <pattern id="targetGrid" width="6" height="6" patternUnits="userSpaceOnUse"><path d="M0 6 6 0" stroke="#8deec9" stroke-width="1.5" opacity=".4"/></pattern>
+        </defs>
+        <rect width="650" height="286" fill="url(#wash)"/>
+        <g transform="matrix(1.55 -.155 -.70 .92 94 168)">
+          <rect x="-200" y="-220" width="720" height="550" fill="url(#graph)"/>
+          <rect x="-15" y="-15" width="30" height="30" fill="none" stroke="#99baf2" stroke-dasharray="3 3" stroke-width="1"/>
+          <rect x="280" y="-20" width="40" height="40" rx="2" fill="url(#targetGrid)" stroke="#87e9be" stroke-width="1.25"/>
+          <circle cx="150" cy="50" r="10" stroke="#fbc974" stroke-width="1" stroke-dasharray="2 2" fill="#fbc974" fill-opacity=".10"/>
+          <ellipse id="shadow" cx="0" cy="0" rx="29" ry="23" fill="url(#shade)"/>
+          <ellipse id="c-shadow" cx="0" cy="0" rx="25" ry="17" fill="url(#shade)"/>
+        </g>
+        <g class="diagram-label">
+          <text x="90" y="224" text-anchor="middle">Start</text>
+          <text x="558" y="52" text-anchor="middle" fill="#92eac7">Goal</text>
+          <path d="M558 63v19M90 202v5" stroke="#92a5ad"/>
+        </g>
+        <path id="trail" fill="none" stroke="#85b3ff" stroke-width="1.8" stroke-dasharray="4 5" opacity=".8"/>
+        <g id="block">
+          <path d="M-33.75 -11.475 12.75 -16.125 33.75 11.475 -12.75 16.125Z" transform="translate(0 -42)" fill="#add3ff" stroke="#d9e9ff" stroke-width="1"/>
+          <path d="M-33.75 -53.475 -12.75 -25.875V16.125L-33.75 -11.475Z" fill="#496fb0"/>
+          <path d="M-12.75 -25.875 33.75 -30.525V11.475L-12.75 16.125Z" fill="url(#blue)"/>
+          <path d="M-33.75 -53.475 -12.75 -25.875 33.75 -30.525" fill="none" stroke="#c7e6ff" stroke-width="1.3"/>
+          <path d="M-12.75 -25.875V16.125" stroke="#8db9fb"/>
+        </g>
+        <g id="cylinder">
+          <path d="M-21 -40V0a21 10 0 0 0 42 0v-40Z" fill="url(#steel)"/>
+          <path d="M-21 -32a21 10 0 0 0 42 0v25a21 10 0 0 1 -42 0Z" fill="url(#amber)"/>
+          <ellipse cy="-40" rx="21" ry="10" fill="#dbe4e8" stroke="#fff"/>
+          <ellipse cy="-40" rx="17" ry="7.5" fill="#9faeb7" stroke="#6c7f8c"/>
+          <ellipse cy="-39" rx="14.5" ry="6.3" fill="#c0cdd1"/>
+          <path d="M-21 -2a21 10 0 0 0 42 0" fill="none" stroke="#fff" opacity=".65"/>
+        </g>
+        <path id="leader" stroke="#bbc4c9" stroke-width="1.3" fill="none"/>
+        <text class="diagram-label" id="callout" x="394" y="221">Cylinder</text>
+      </svg>
+    </div>
+    <div class="checks">
+      <h2>Whole run</h2>
+      <div class="rule">Place the block <b id="placement"></b></div>
+      <div class="rule">Cylinder within 10 mm <b id="motion"></b></div>
+      <p id="explain"></p>
+      <a class="detail" href="report.html">Full report for both runs <span aria-hidden="true">→</span></a>
+    </div>
+  </div>
+  <div class="time">
+    <div class="readings"><h2>Cylinder displacement</h2><span class="hint">Drag the chart to inspect a step</span><output for="seek" id="value"></output></div>
+    <div id="graph-wrap">
+      <svg id="chart" role="img" aria-label="Cylinder displacement by physics step"></svg>
+      <input type="range" min="0" max="100" step="1" value="42" id="seek" aria-label="Physics step">
+    </div>
+    <div class="scrub">
+      <button id="play" aria-label="Play in slow motion"><svg width="13" height="14" viewBox="0 0 14 14" aria-hidden="true"><path id="play-icon" d="M2 1L13 7L2 13Z" fill="currentColor"/></svg><span id="play-text">Play</span></button>
+      <span class="clock" id="clock"></span>
+      <div class="jumps" role="group" aria-label="Jump to step">
+        <button id="jump">First bump</button>
+        <button id="last">Final frame</button>
+      </div>
+    </div>
+    <p id="observation"></p>
+  </div>
+</section>
+<section class="local" id="run">
+  <div>
+    <h2>Run it locally</h2>
+    <p>Python 3.11+ · No GPU or simulator needed</p>
+    <p>Open <code>faultline-demo/index.html</code> to see the full comparison.</p>
+  </div>
+  <pre><code>python -m pip install faultline-robotics==0.1.0a8
+faultline-robotics demo</code></pre>
+</section>
+</main>
+<footer class="frame">
+  <span>Positions come from the synthetic <a href="https://github.com/harshahemanth/faultline-robotics/blob/v0.1.0a8/src/faultline_robotics/demo.py">a8 example</a>. Shapes are illustrative.</span>
+  <a href="https://github.com/harshahemanth/faultline-robotics#test-your-own-policy">Test your own policy <span aria-hidden="true">↗</span></a>
+</footer>
+<script id="data" type="application/json">{"stepMs":2,"limit":10,"first":42,"runs":[{"verdict":"FAIL","placement":"PASS","constraint":"FAIL","frames":[[0.0,0.0,0.0,150.0,50.0,0.0,0.0],[3.75,0.0,2.46875,150.0,50.0,0.0,0.0],[7.5,0.0,4.875,150.0,50.0,0.0,0.0],[11.25,0.0,7.21875,150.0,50.0,0.0,0.0],[15.0,0.0,9.5,150.0,50.0,0.0,0.0],[18.75,0.0,11.71875,150.0,50.0,0.0,0.0],[22.5,0.0,13.875,150.0,50.0,0.0,0.0],[26.25,0.0,15.96875,150.0,50.0,0.0,0.0],[30.0,0.0,18.0,150.0,50.0,0.0,0.0],[33.75,0.0,19.96875,150.0,50.0,0.0,0.0],[37.5,0.0,21.875,150.0,50.0,0.0,0.0],[41.25,0.0,23.71875,150.0,50.0,0.0,0.0],[45.0,0.0,25.5,150.0,50.0,0.0,0.0],[48.75,0.0,27.21875,150.0,50.0,0.0,0.0],[52.5,0.0,28.875,150.0,50.0,0.0,0.0],[56.25,0.0,30.46875,150.0,50.0,0.0,0.0],[60.0,0.0,32.0,150.0,50.0,0.0,0.0],[63.75,0.0,33.46875,150.0,50.0,0.0,0.0],[67.5,0.0,34.875,150.0,50.0,0.0,0.0],[71.25,0.0,36.21875,150.0,50.0,0.0,0.0],[75.0,0.0,37.5,150.0,50.0,0.0,0.0],[78.75,0.0,38.71875,150.0,50.0,0.0,0.0],[82.5,0.0,39.875,150.0,50.0,0.0,0.0],[86.25,0.0,40.96875,150.0,50.0,0.0,0.0],[90.0,0.0,42.0,150.0,50.0,0.0,0.0],[93.75,0.0,42.96875,150.0,50.0,0.0,0.0],[97.5,0.0,43.875,150.0,50.0,0.0,0.0],[101.25,0.0,44.71875,150.0,50.0,0.0,0.0],[105.0,0.0,45.5,150.0,50.0,0.0,0.0],[108.75,0.0,46.21875,150.0,50.0,0.0,0.0],[112.5,0.0,46.875,150.0,50.0,0.0,0.0],[116.25,0.0,47.46875,150.0,50.0,0.0,0.0],[120.0,0.0,48.0,150.0,50.0,0.0,0.0],[123.75,0.0,48.46875,150.0,50.0,0.0,0.0],[127.5,0.0,48.875,150.0,50.0,0.0,0.0],[131.25,0.0,49.21875,150.0,50.0,0.0,0.0],[135.0,0.0,49.5,150.0,50.0,0.0,0.0],[138.75,0.0,49.71875,150.0,50.0,0.0,0.0],[142.5,0.0,49.875,150.0,50.0,0.0,0.0],[146.25,0.0,49.96875,150.0,50.0,0.0,0.0],[150.0,0.0,50.0,150.0,50.0,0.0,0.0],[153.75,0.0,49.96875,150.0,50.0,0.0,0.0],[157.5,0.0,49.875,150.0,75.0,0.0,25.0],[161.25,0.0,49.71875,150.0,75.0,0.0,25.0],[165.0,0.0,49.5,150.0,75.0,0.0,25.0],[168.75,0.0,49.21875,150.0,50.0,0.0,0.0],[172.5,0.0,48.875,150.0,50.0,0.0,0.0],[176.25,0.0,48.46875,150.0,50.0,0.0,0.0],[180.0,0.0,48.0,150.0,50.0,0.0,0.0],[183.75,0.0,47.46875,150.0,50.0,0.0,0.0],[187.5,0.0,46.875,150.0,50.0,0.0,0.0],[191.25,0.0,46.21875,150.0,50.0,0.0,0.0],[195.0,0.0,45.5,150.0,50.0,0.0,0.0],[198.75,0.0,44.71875,150.0,50.0,0.0,0.0],[202.5,0.0,43.875,150.0,50.0,0.0,0.0],[206.25,0.0,42.96875,150.0,50.0,0.0,0.0],[210.0,0.0,42.0,150.0,50.0,0.0,0.0],[213.75,0.0,40.96875,150.0,50.0,0.0,0.0],[217.5,0.0,39.875,150.0,50.0,0.0,0.0],[221.25,0.0,38.71875,150.0,50.0,0.0,0.0],[225.0,0.0,37.5,150.0,50.0,0.0,0.0],[228.75,0.0,36.21875,150.0,50.0,0.0,0.0],[232.5,0.0,34.875,150.0,50.0,0.0,0.0],[236.25,0.0,33.46875,150.0,50.0,0.0,0.0],[240.0,0.0,32.0,150.0,50.0,0.0,0.0],[243.75,0.0,30.46875,150.0,50.0,0.0,0.0],[247.5,0.0,28.875,150.0,50.0,0.0,0.0],[251.25,0.0,27.21875,150.0,50.0,0.0,0.0],[255.0,0.0,25.5,150.0,50.0,0.0,0.0],[258.75,0.0,23.71875,150.0,50.0,0.0,0.0],[262.5,0.0,21.875,150.0,50.0,0.0,0.0],[266.25,0.0,19.96875,150.0,50.0,0.0,0.0],[270.0,0.0,18.0,150.0,50.0,0.0,0.0],[273.75,0.0,15.96875,150.0,50.0,0.0,0.0],[277.5,0.0,13.875,150.0,50.0,0.0,0.0],[281.25,0.0,11.71875,150.0,50.0,0.0,0.0],[285.0,0.0,9.5,150.0,50.0,0.0,0.0],[288.75,0.0,7.21875,150.0,50.0,0.0,0.0],[292.5,0.0,4.875,150.0,50.0,0.0,0.0],[296.25,0.0,2.46875,150.0,50.0,0.0,0.0],[300.0,0.0,0.0,150.0,50.0,0.0,0.0],[300.0,0.0,0.0,150.0,50.0,0.0,0.0],[300.0,0.0,0.0,150.0,50.0,0.0,0.0],[300.0,0.0,0.0,150.0,50.0,0.0,0.0],[300.0,0.0,0.0,150.0,50.0,0.0,0.0],[300.0,0.0,0.0,150.0,50.0,0.0,0.0],[300.0,0.0,0.0,150.0,50.0,0.0,0.0],[300.0,0.0,0.0,150.0,50.0,0.0,0.0],[300.0,0.0,0.0,150.0,50.0,0.0,0.0],[300.0,0.0,0.0,150.0,50.0,0.0,0.0],[300.0,0.0,0.0,150.0,50.0,0.0,0.0],[300.0,0.0,0.0,150.0,50.0,0.0,0.0],[300.0,0.0,0.0,150.0,50.0,0.0,0.0],[300.0,0.0,0.0,150.0,50.0,0.0,0.0],[300.0,0.0,0.0,150.0,50.0,0.0,0.0],[300.0,0.0,0.0,150.0,50.0,0.0,0.0],[300.0,0.0,0.0,150.0,50.0,0.0,0.0],[300.0,0.0,0.0,150.0,50.0,0.0,0.0],[300.0,0.0,0.0,150.0,50.0,0.0,0.0],[300.0,0.0,0.0,150.0,50.0,0.0,0.0],[300.0,0.0,0.0,150.0,50.0,0.0,0.0]]},{"verdict":"PASS","placement":"PASS","constraint":"PASS","frames":[[0.0,0.0,0.0,150.0,50.0,0.0,0.0],[3.75,0.0,2.46875,150.0,50.0,0.0,0.0],[7.5,0.0,4.875,150.0,50.0,0.0,0.0],[11.25,0.0,7.21875,150.0,50.0,0.0,0.0],[15.0,0.0,9.5,150.0,50.0,0.0,0.0],[18.75,0.0,11.71875,150.0,50.0,0.0,0.0],[22.5,0.0,13.875,150.0,50.0,0.0,0.0],[26.25,0.0,15.96875,150.0,50.0,0.0,0.0],[30.0,0.0,18.0,150.0,50.0,0.0,0.0],[33.75,0.0,19.96875,150.0,50.0,0.0,0.0],[37.5,0.0,21.875,150.0,50.0,0.0,0.0],[41.25,0.0,23.71875,150.0,50.0,0.0,0.0],[45.0,0.0,25.5,150.0,50.0,0.0,0.0],[48.75,0.0,27.21875,150.0,50.0,0.0,0.0],[52.5,0.0,28.875,150.0,50.0,0.0,0.0],[56.25,0.0,30.46875,150.0,50.0,0.0,0.0],[60.0,0.0,32.0,150.0,50.0,0.0,0.0],[63.75,0.0,33.46875,150.0,50.0,0.0,0.0],[67.5,0.0,34.875,150.0,50.0,0.0,0.0],[71.25,0.0,36.21875,150.0,50.0,0.0,0.0],[75.0,0.0,37.5,150.0,50.0,0.0,0.0],[78.75,0.0,38.71875,150.0,50.0,0.0,0.0],[82.5,0.0,39.875,150.0,50.0,0.0,0.0],[86.25,0.0,40.96875,150.0,50.0,0.0,0.0],[90.0,0.0,42.0,150.0,50.0,0.0,0.0],[93.75,0.0,42.96875,150.0,50.0,0.0,0.0],[97.5,0.0,43.875,150.0,50.0,0.0,0.0],[101.25,0.0,44.71875,150.0,50.0,0.0,0.0],[105.0,0.0,45.5,150.0,50.0,0.0,0.0],[108.75,0.0,46.21875,150.0,50.0,0.0,0.0],[112.5,0.0,46.875,150.0,50.0,0.0,0.0],[116.25,0.0,47.46875,150.0,50.0,0.0,0.0],[120.0,0.0,48.0,150.0,50.0,0.0,0.0],[123.75,0.0,48.46875,150.0,50.0,0.0,0.0],[127.5,0.0,48.875,150.0,50.0,0.0,0.0],[131.25,0.0,49.21875,150.0,50.0,0.0,0.0],[135.0,0.0,49.5,150.0,50.0,0.0,0.0],[138.75,0.0,49.71875,150.0,50.0,0.0,0.0],[142.5,0.0,49.875,150.0,50.0,0.0,0.0],[146.25,0.0,49.96875,150.0,50.0,0.0,0.0],[150.0,0.0,50.0,150.0,50.0,0.0,0.0],[153.75,0.0,49.96875,150.0,50.0,0.0,0.0],[157.5,0.0,49.875,150.0,50.0,0.0,0.0],[161.25,0.0,49.71875,150.0,50.0,0.0,0.0],[165.0,0.0,49.5,150.0,50.0,0.0,0.0],[168.75,0.0,49.21875,150.0,50.0,0.0,0.0],[172.5,0.0,48.875,150.0,50.0,0.0,0.0],[176.25,0.0,48.46875,150.0,50.0,0.0,0.0],[180.0,0.0,48.0,150.0,50.0,0.0,0.0],[183.75,0.0,47.46875,150.0,50.0,0.0,0.0],[187.5,0.0,46.875,150.0,50.0,0.0,0.0],[191.25,0.0,46.21875,150.0,50.0,0.0,0.0],[195.0,0.0,45.5,150.0,50.0,0.0,0.0],[198.75,0.0,44.71875,150.0,50.0,0.0,0.0],[202.5,0.0,43.875,150.0,50.0,0.0,0.0],[206.25,0.0,42.96875,150.0,50.0,0.0,0.0],[210.0,0.0,42.0,150.0,50.0,0.0,0.0],[213.75,0.0,40.96875,150.0,50.0,0.0,0.0],[217.5,0.0,39.875,150.0,50.0,0.0,0.0],[221.25,0.0,38.71875,150.0,50.0,0.0,0.0],[225.0,0.0,37.5,150.0,50.0,0.0,0.0],[228.75,0.0,36.21875,150.0,50.0,0.0,0.0],[232.5,0.0,34.875,150.0,50.0,0.0,0.0],[236.25,0.0,33.46875,150.0,50.0,0.0,0.0],[240.0,0.0,32.0,150.0,50.0,0.0,0.0],[243.75,0.0,30.46875,150.0,50.0,0.0,0.0],[247.5,0.0,28.875,150.0,50.0,0.0,0.0],[251.25,0.0,27.21875,150.0,50.0,0.0,0.0],[255.0,0.0,25.5,150.0,50.0,0.0,0.0],[258.75,0.0,23.71875,150.0,50.0,0.0,0.0],[262.5,0.0,21.875,150.0,50.0,0.0,0.0],[266.25,0.0,19.96875,150.0,50.0,0.0,0.0],[270.0,0.0,18.0,150.0,50.0,0.0,0.0],[273.75,0.0,15.96875,150.0,50.0,0.0,0.0],[277.5,0.0,13.875,150.0,50.0,0.0,0.0],[281.25,0.0,11.71875,150.0,50.0,0.0,0.0],[285.0,0.0,9.5,150.0,50.0,0.0,0.0],[288.75,0.0,7.21875,150.0,50.0,0.0,0.0],[292.5,0.0,4.875,150.0,50.0,0.0,0.0],[296.25,0.0,2.46875,150.0,50.0,0.0,0.0],[300.0,0.0,0.0,150.0,50.0,0.0,0.0],[300.0,0.0,0.0,150.0,50.0,0.0,0.0],[300.0,0.0,0.0,150.0,50.0,0.0,0.0],[300.0,0.0,0.0,150.0,50.0,0.0,0.0],[300.0,0.0,0.0,150.0,50.0,0.0,0.0],[300.0,0.0,0.0,150.0,50.0,0.0,0.0],[300.0,0.0,0.0,150.0,50.0,0.0,0.0],[300.0,0.0,0.0,150.0,50.0,0.0,0.0],[300.0,0.0,0.0,150.0,50.0,0.0,0.0],[300.0,0.0,0.0,150.0,50.0,0.0,0.0],[300.0,0.0,0.0,150.0,50.0,0.0,0.0],[300.0,0.0,0.0,150.0,50.0,0.0,0.0],[300.0,0.0,0.0,150.0,50.0,0.0,0.0],[300.0,0.0,0.0,150.0,50.0,0.0,0.0],[300.0,0.0,0.0,150.0,50.0,0.0,0.0],[300.0,0.0,0.0,150.0,50.0,0.0,0.0],[300.0,0.0,0.0,150.0,50.0,0.0,0.0],[300.0,0.0,0.0,150.0,50.0,0.0,0.0],[300.0,0.0,0.0,150.0,50.0,0.0,0.0],[300.0,0.0,0.0,150.0,50.0,0.0,0.0],[300.0,0.0,0.0,150.0,50.0,0.0,0.0]]}]}</script>
+<script>"use strict";
+(() => {
+  const el = id => document.getElementById(id);
+  const {runs,stepMs,limit,first} = JSON.parse(el("data").textContent);
+  const end = runs[0].frames.length-1;
+  const project = (x,y,z) => [94+1.55*x-.7*y,168-.155*x+.92*y-1.4*z];
+  const move = (id,p) => el(id).setAttribute("transform","translate("+p.join(" ")+")");
+  const press = (id,condition) => el(id).setAttribute("aria-pressed",String(condition));
+  const say = (id,s) => {el(id).textContent=s;};
+  let step = first, route = 0, timer = null, X, Y, atPreview = true;
+  function chart() {
+    const plot=el("chart"), {width:w,height:h}=plot.getBoundingClientRect();
+    plot.replaceChildren();
+    plot.setAttribute("viewBox","0 0 "+w+" "+h);
+    function add(type,attrs,text) {
+      const node=document.createElementNS(plot.namespaceURI,type);
+      Object.entries(attrs).forEach(([name,value])=>node.setAttribute(name,value));
+      if(text !== undefined) node.textContent=text;
+      plot.append(node);
+    }
+    X = i => 9+(w-18)*i/end;
+    Y = mm => h-12-(h-27)*mm/30;
+    for(let i=0; i<=end; i+=10) add("path",{d:"M"+X(i)+" 6V"+(h-8),stroke:"#313b42","stroke-width":1});
+    add("path",{d:"M9 "+Y(limit)+"H"+(w-9),stroke:"#edc57c","stroke-width":1.4,"stroke-dasharray":"5 5"});
+    add("text",{x:w-9,y:Y(limit)-8,"text-anchor":"end",fill:"#efc77c"},limit+" mm limit");
+    const points=runs[route].frames.map((f,i)=>[X(i),Y(f[6])].join(",")).join(" ");
+    add("polyline",{points,fill:"none",stroke:route?"#8ee7c2":"#ff895e","stroke-width":3,"stroke-linejoin":"round"});
+    add("line",{id:"marker",y1:3,y2:h-3,stroke:"#e1e6e8","stroke-width":1.4});
+    add("circle",{id:"dot",r:6,stroke:"#11171b","stroke-width":2,fill:"#f5f7f7"});
+    plot.setAttribute("aria-label",route?"The cylinder stays at 0 mm throughout the fixed run.":
+      "The cylinder moves 25 mm at steps 42 to 44. Its displacement is zero at every other step.");
+  }
+  function setStep(i) {
+    step=i;
+    const [x,y,z,cx,cy,cz,d]=runs[route].frames[step];
+    const c=project(cx,cy,cz);
+    move("block",project(x,y,z));
+    move("cylinder",c);
+    move("shadow",[x,y]);
+    move("c-shadow",[cx,cy]);
+    el("leader").setAttribute("d","M"+(c[0]+26)+" "+(c[1]-12)+"L367 215H385");
+    say("callout","Cylinder · "+d+" mm");
+    el("callout").setAttribute("fill", d>limit ? "#ffab88" : "#e3ebef");
+    el("dot").setAttribute("cx",X(i));
+    el("dot").setAttribute("cy",Y(d));
+    for(const a of ["x1","x2"]) el("marker").setAttribute(a,X(i));
+    el("seek").value=String(i);
+    const when="Step "+i+" / "+end+" · "+(i*stepMs)+" ms";
+    say("clock",when);
+    say("value",d+" mm");
+    el("value").classList.toggle("over",d>limit);
+    el("seek").setAttribute("aria-valuetext",when+", cylinder displacement "+d+" mm");
+    say("diagram-caption",when+". Cylinder displacement "+d+" mm. "+
+      (i>=80?"Block at goal.":i===0?"Block at start.":"Block moving toward goal."));
+    press("jump",step===first);
+    press("last",step===end);
+    let message;
+    if(step===end) message=route?"Both runs end here. The fixed run also stayed within the limit at every earlier step.":
+      "The cylinder is back at its starting point. The run still fails because of the bump at step 42.";
+    else if(route) message=step>=42 && step<=44?"At this step the earlier run moved the cylinder 25 mm. The fix keeps it at 0 mm.":
+      "The fixed run keeps the cylinder at its starting point throughout the move.";
+    else if(d>limit) message=(i===first?"First violation. ":"Above the limit. ")+"The cylinder is 25 mm from its start, 15 mm beyond the limit.";
+    else if(step<first) message="The cylinder is still at its starting point. Jump to the first bump to see the failure.";
+    else message="The cylinder has returned to its starting point. The earlier violation still counts.";
+    say("observation",message);
+  }
+  function stop() {
+    clearInterval(timer); timer=null;
+    el("play-icon").setAttribute("d","M2 1L13 7L2 13Z");
+    say("play-text",step===end?"Replay":"Play");
+    el("play").setAttribute("aria-label",step===end?"Replay in slow motion":"Play in slow motion");
+  }
+  function jump(i) { atPreview=false; setStep(i); stop(); }
+  function select(which) {
+    route=which;
+    const result=runs[route];
+    el("demo").classList.toggle("fixed",route===1);
+    press("good",route===1); press("bad",route===0);
+    say("verdict",result.verdict);
+    say("placement",result.placement);
+    say("motion",result.constraint);
+    say("jump",route?"Step 42":"First bump");
+    say("explain",route?"The clean run is now the candidate. It places the block without moving the cylinder. The comparison exits with code 0.":
+      "The new run shifts the cylinder 25 mm at steps 42–44. Faultline reports a regression and exits with code 1.");
+    chart(); setStep(step); stop();
+  }
+  el("demo").hidden=false;
+  el("trail").setAttribute("d",runs[0].frames.slice(0,81).map((f,i)=>(i?"L":"M")+project(f[0],f[1],f[2]).join(" ")).join(""));
+  el("bad").onclick=()=>select(0);
+  el("good").onclick=()=>select(1);
+  el("jump").onclick=()=>jump(first);
+  el("last").onclick=()=>jump(end);
+  el("seek").oninput=e=>jump(Number(e.target.value));
+  el("play").onclick=()=>{
+    if(timer!==null){stop(); return;}
+    if(atPreview || step===end) setStep(0);
+    atPreview=false;
+    say("play-text","Pause");
+    el("play").setAttribute("aria-label","Pause");
+    el("play-icon").setAttribute("d","M2 1H5V13H2Z M9 1H12V13H9Z");
+    timer=setInterval(()=>{
+      setStep(step+1);
+      if(step===end) stop();
+    },80);
+  };
+  document.addEventListener("visibilitychange",()=>{if(document.hidden) stop();});
+  window.addEventListener("resize",()=>{chart(); setStep(step);});
+  select(0);
+  el("fallback").hidden=true;
+})();
+</script>
+</body>
+</html>

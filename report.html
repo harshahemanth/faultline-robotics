@@ -1,0 +1,1145 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="color-scheme" content="dark">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; base-uri 'none'; form-action 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; connect-src 'none'; media-src data:; img-src data:">
+<title>Faultline · Policy comparison</title>
+<style>* { box-sizing: border-box }
+:root {
+  --bg: #0d1013; --panel: #14191d; --line: #2d343a; --muted: #a0acb5;
+  --ink: #f1f4f2; --orange: #ff5726; --ember: #ff8862; --mint: #89e5bd;
+  --blue: #90baff; --gold: #efc47a;
+  --mono: "SFMono-Regular", Consolas, "Liberation Mono", monospace;
+  font: 15px/1.5 -apple-system, BlinkMacSystemFont, "Segoe UI", Helvetica, Arial, sans-serif;
+  background: var(--bg); color: var(--ink); font-variant-numeric: tabular-nums;
+}
+body, h1, h2, p { margin: 0 }
+[hidden] { display: none !important }
+button, input, select {
+  font: inherit; font-size: 13px; color: inherit; border: 1px solid #374047; background: #1c2227;
+  min-height: 35px; border-radius: 7px; padding: 7px 11px; min-width: 0;
+}
+button, select { cursor: pointer }
+button { display: inline-flex; align-items: center; justify-content: center; gap: 8px; font-weight: 550 }
+button:hover, select:hover { border-color: #717b80 }
+button:disabled { opacity: .55; cursor: wait }
+input, select { background: var(--bg); max-width: 100% }
+input::placeholder { color: var(--muted) }
+:focus-visible { outline: 2px solid var(--blue); outline-offset: -2px }
+button.primary { color: #100f0e; background: #ff7345; font-weight: 650; border-color: transparent }
+button.primary:hover { background: #ff936b }
+.wrap { max-width: 1360px; margin: auto; padding-inline: clamp(18px, 4vw, 62px) }
+header { border-bottom: 1px solid var(--line) }
+.bar, .actions, .overview, .panel-title, footer, .reading, .legend, .filters { display: flex; align-items: center; gap: 12px }
+.bar { min-height: 72px; gap: 20px }
+.wordmark { width: 143px; flex: none }
+.wordmark svg { display: block }
+.sub, footer, .legend { color: var(--muted); font-size: 13px }
+#mode { border-left: 1px solid #394147; padding-left: 20px }
+.actions { margin-left: auto; min-width: 0; flex-wrap: wrap; gap: 8px }
+#history { max-width: min(25vw, 310px); text-overflow: ellipsis }
+.overview, .panel-title, footer, .reading { justify-content: space-between }
+.overview { margin: 38px 0 24px }
+.eyebrow, .tag { font: 11px/1.4 var(--mono); text-transform: uppercase; letter-spacing: .09em }
+.eyebrow { color: var(--muted) }
+.eyebrow span { padding-inline: 4px }
+h1, h2, #clipName { overflow-wrap: anywhere }
+h1 { letter-spacing: -.04em; font-size: clamp(27px, 3.2vw, 42px); line-height: 1.16; margin-top: 6px; font-weight: 600 }
+h2 { font-size: 18px; letter-spacing: -.025em; font-weight: 600 }
+.arrow { font-weight: 300; color: #7c8a93; margin-inline: .12em }
+.check { text-align: right; flex: none }
+.check .sub { margin-top: 6px; font-size: 12px }
+.good { color: var(--mint) }
+.bad { color: var(--ember) }
+.warn { color: var(--gold) }
+.neutral { color: var(--muted) }
+.tag { display: inline-flex; align-items: center; gap: 7px; font-weight: bold; white-space: nowrap }
+.tag::before { content: ""; width: 7px; height: 7px; border-radius: 50%; background: currentColor }
+#status { border-radius: 6px; border: 1px solid currentColor; padding: 6px 11px; font-size: 13px }
+#stats, .grid, .metrics { display: grid }
+#stats, aside, article, #video, dialog, #empty { border: 1px solid var(--line); background: var(--panel); border-radius: 12px; overflow: hidden }
+#stats { grid-template-columns: 1.35fr repeat(4,1fr) }
+.stat { padding: 16px 22px; display: flex; flex-direction: column; gap: 4px }
+.stat + .stat { border-left: 1px solid var(--line) }
+.stat strong { font: 500 29px/1.2 var(--mono); letter-spacing: -.04em }
+.stat strong small { font-size: 20px; color: #84919b }
+.grid { grid-template-columns: minmax(300px, 30%) minmax(0, 1fr); gap: 18px; margin: 20px 0; align-items: start }
+.panel-title { padding: 18px 22px; border-bottom: 1px solid var(--line) }
+.filters { gap: 7px; padding: 12px 14px }
+.filters input { width: 100% }
+.filters select { flex-shrink: 0 }
+#list { overflow-y: auto; max-height: 492px; border-top: 1px solid var(--line); scrollbar-color: #495258 transparent }
+#list button {
+  width: 100%; padding: 13px 15px 13px 19px; border: 0; border-bottom: 1px solid #272e33;
+  border-radius: 0; background: transparent; justify-content: space-between; text-align: left;
+}
+#list button:last-child { border-bottom: 0 }
+#list button:hover { background: #20272d }
+#list button[aria-current=true] { background: #26282a; box-shadow: inset 3px 0 var(--orange) }
+#list button > span:first-child { font: 13px/1.5 var(--mono); overflow-wrap: anywhere }
+#list .tag { font-size: 10px; letter-spacing: .05em }
+#list p { padding: 20px }
+#detail { padding: 20px 22px 22px }
+.description { font-size: 15px; line-height: 1.55; margin: 0 0 16px; overflow-wrap: anywhere }
+.metrics { grid-template-columns: repeat(3,1fr); margin-bottom: 20px; gap: 8px }
+.metric { padding: 11px 14px; border-radius: 7px; background: #1d2429 }
+.metric .sub { font-size: 12px }
+.metric strong { font: 500 18px/1.6 var(--mono); letter-spacing: -.035em; display: block }
+.reading { margin: 10px 0 4px; flex-wrap: wrap; gap: 6px }
+.reading strong { font-weight: 550; font-size: 14px; overflow-wrap: anywhere }
+.legend { gap: 14px; font-size: 12px }
+.legend span::before { content: ""; display: inline-block; width: 14px; height: 3px; vertical-align: middle; margin-right: 6px; background: var(--ember) }
+.legend span:first-child::before { background: var(--blue) }
+.chart { display: block; width: 100%; color: var(--muted); overflow: visible; cursor: crosshair }
+.chart text { font: 12px var(--mono) }
+.cursor { font: 12px/1.5 var(--mono); min-height: 18px; color: var(--muted); text-align: center; margin-bottom: 13px }
+table { width: 100%; font-size: 13px; border-collapse: collapse }
+th, td { text-align: right; border-bottom: 1px solid var(--line); padding: 9px 2px }
+th:first-child { text-align: left }
+th { color: var(--muted); font-weight: 500 }
+td { font-family: var(--mono) }
+.provenance { margin-top: 14px; overflow-wrap: anywhere; color: var(--muted); font: 11px/1.5 var(--mono) }
+.checks { table-layout: fixed }
+.checks th:first-child { width: 42%; overflow-wrap: anywhere }
+.checks td { overflow-wrap: anywhere }
+.checks caption { padding: 13px 0 2px; color: var(--muted); text-align: left; font-size: 12px }
+.checks button { display: block; width: 98%; padding: 6px 10px; text-align: left; background: none; border: 1px solid transparent }
+.checks button:hover { border-color: #51606a }
+.checks button[aria-pressed=true] { background: #26282a; box-shadow: inset 3px 0 var(--orange) }
+.checks button strong, .checks button span, .checks small { display: block; overflow-wrap: anywhere }
+.checks small { font-size: 11px; text-transform: uppercase; letter-spacing: .06em }
+.checks th, .checks td { padding: 5px 2px }
+.rule-reading { background: #1d2429; padding: 11px 13px; border-radius: 6px; font-size: 13px; overflow-wrap: anywhere }
+.continuation { background: #1b2227; border-radius: 8px; margin-bottom: 20px; padding: 12px 14px }
+.continuation .reading { margin: 0 0 7px }
+.continuation > .sub { font-size: 12px; margin-top: 7px }
+.control-row { display: flex; align-items: center; gap: 12px; padding-block: 2px }
+.control-row .sub:first-child { width: 72px }
+.control-strip { display: flex; flex: 1; align-items: center; min-width: 0; height: 15px }
+.control-strip span { flex: 1 1 0; margin-inline: 0.26%; height: 100%; border-radius: 2px; background: var(--mint) }
+.control-strip .lost { background: var(--ember); height: 50% }
+#issues, .problem, #notice { border-radius: 7px; background: #31291d; color: var(--gold); padding: 12px 14px; font-size: 14px; overflow-wrap: anywhere }
+#issues, #notice { margin-top: 18px }
+.problem + * { margin-top: 14px }
+#video { margin-top: 20px }
+video { width: 100%; display: block; max-height: 65vh; background: #080b0e }
+footer { padding-block: 16px 32px; font-size: 12px }
+dialog { color: var(--ink); padding: 28px; width: min(450px,92vw); overflow-y: auto }
+dialog::backdrop { background: #050607bc }
+dialog p, #empty p { margin: 12px 0 16px; color: var(--muted); font-size: 14px }
+dialog label, dialog input, dialog select, dialog button[type=submit] { display: block; width: 100% }
+dialog label { margin-top: 15px; font-size: 14px }
+dialog input, dialog select { margin-top: 5px; font-size: 15px }
+dialog .panel-title { border: 0; padding: 0 }
+#formMessage, #authMessage { color: var(--gold) }
+#empty { margin: 12vh auto; max-width: 600px; padding: 40px }
+@media (max-width: 940px) {
+  #mode { display: none }
+  .grid { grid-template-columns: 1fr }
+  #list { max-height: 165px }
+  .stat { padding: 14px }
+  .stat strong { font-size: 24px }
+}
+@media (max-width: 670px) {
+  .bar, .overview { flex-wrap: wrap; gap: 12px }
+  .bar { padding-block: 15px }
+  .actions { flex-wrap: wrap; max-width: 100% }
+  .wordmark { width: 125px }
+  #history { max-width: 100%; flex-basis: 100% }
+  .overview { margin: 22px 0 17px }
+  .check { text-align: left; display: flex; align-items: center; gap: 12px }
+  .check .sub { margin-top: 0 }
+  #stats { grid-template-columns: repeat(2,1fr) }
+  .stat:first-child { grid-column: 1 / -1; flex-direction: row; align-items: center; justify-content: space-between }
+  .stat + .stat { border-top: 1px solid var(--line); border-left: 0 }
+  .stat:nth-child(odd):not(:first-child) { border-left: 1px solid var(--line) }
+  .stat { padding: 10px 14px; gap: 1px }
+  .stat strong, .stat strong small { font-size: 21px }
+  .panel-title, #detail { padding: 14px }
+  .metric { padding: 7px 9px }
+  .metric strong { font-size: 14px }
+  .metrics { gap: 5px }
+  .metric .sub, .provenance, .cursor { font-size: 11px }
+  th, td { font-size: 12px }
+  footer { flex-wrap: wrap; gap: 4px }
+}
+#totals { margin: 12px 0 0 2px; white-space: pre-wrap; font-variant-numeric: tabular-nums }
+#insights { display: flex; flex-wrap: wrap; gap: 16px 24px; margin: 14px 2px 4px;
+  padding-top: 16px; border-top: 1px solid var(--line) }
+.insight { flex: 1 1 245px }
+.insight-row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 6px;
+  min-height: 34px; font: 14px/1.4 var(--mono) }
+.insight-row button { padding: 5px 10px; min-height: 32px; font-family: var(--mono) }
+.insight-row button:hover { background: #283239 }
+.insight-row .sub { font-size: 11px }
+.filters input { min-width: 0 }
+.filters select { max-width: 55% }
+.one-pair { max-width: 960px; margin-inline: auto }
+.one-pair #stats, .one-pair aside { display: none }
+.one-pair .grid { grid-template-columns: minmax(0,1fr) }
+.one-pair #totals { margin-top: -6px; overflow-wrap: anywhere }
+.one-pair .overview { margin-bottom: 16px }
+.one-pair .overview > div:first-child { min-width: 0 }
+#example { display: flex; gap: 20px; align-items: center; justify-content: space-between;
+  margin-top: 24px; padding: 17px 20px; border-radius: 12px; border: 1px solid var(--line); background: var(--panel) }
+#example .sub { margin-top: 4px; max-width: 77ch }
+#example:not([hidden]) + .overview { margin-top: 22px }
+#routes { display: flex; flex: none; gap: 6px }
+#routes button[aria-pressed=true] { background: #38261e; border-color: var(--ember); color: #ffad91 }
+@media (max-width: 840px) {
+  #example { flex-direction: column; align-items: stretch; gap: 13px; margin-top: 16px; padding: 14px }
+  #routes button { flex: 1 }
+}
+</style>
+</head>
+<body>
+<header><div class="wrap bar">
+  <div class="wordmark"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 480 96" role="img" aria-labelledby="title">
+  <title id="title">Faultline</title>
+  <g transform="scale(.75)">
+    <rect x="1" y="1" width="126" height="126" rx="16" fill="#191d20" stroke="#3a4145" stroke-width="1.6"/>
+    <path fill="#ff5726" d="M30 32.5 39.5 23H105V33L96 43.5H55.5V53L49.5 60.5 30 67.5Z
+      M30 72.5 52.5 64.5 59.5 56H95.5V66.5L85.5 77H55.5V98L47 106.5H30Z"/>
+  </g>
+  <g fill="#f3f5f4" fill-rule="evenodd">
+    <path d="M112 81V21L118 15H158V27H126V43H149V55H126V81Z"/>
+    <path d="M154 56.5C154 41.5 163.5 30.5 177 30.5C184 30.5 189 33.2 192.5 37.5V32H205.5V81H192.5V75.5C189 80 184 82.5 177 82.5C163.5 82.5 154 71.5 154 56.5ZM167.5 56.5C167.5 65 172.5 70.5 180 70.5S192.5 65 192.5 56.5 187.5 42.5 180 42.5 167.5 48 167.5 56.5Z"/>
+    <path d="M213.5 32H227V60.1C227 67 230.5 70.5 236.3 70.5C242.5 70.5 247 66.3 247 59V32H260.5V81H247.5V75.5C244.4 79.8 239.3 82.5 232.4 82.5C220.2 82.5 213.5 75 213.5 62.4Z"/>
+    <path d="M269 13H282.5V81H269ZM289 32H297V19H310.5V32H323V43H310.5V63.8C310.5 68.5 313.2 70 317.3 70H323V81H314.2C302 81 297 75.5 297 64.6V43H289ZM330 13H343.5V81H330ZM352.5 32H366V81H352.5Z"/>
+    <path d="M374.5 32H387.5V37.6C390.8 33.4 396 30.5 402.9 30.5C414.8 30.5 421.8 38.2 421.8 50.7V81H408.3V52.8C408.3 46.2 405 42.5 399 42.5C392.5 42.5 388 46.9 388 54.2V81H374.5Z"/>
+    <path d="M478 60.6H441.5C442.6 67.8 447.4 71.8 454.6 71.8C459.8 71.8 463.5 69.7 466 65.8L477 71.2C472.6 78.5 464.6 82.5 454.2 82.5C438.5 82.5 428 71.8 428 56.5C428 41.5 438.9 30.5 453.5 30.5C468.7 30.5 478.3 41.2 478.3 56.4ZM441.7 51.5H465.1C464.2 45.4 459.8 41.1 453.5 41.1C447.6 41.1 443.1 44.9 441.7 51.5Z"/>
+  </g>
+  <path fill="#ff5726" d="M352 16.5 356 12.5H366.5V22L362.5 26H352Z"/>
+</svg>
+</div>
+  <span id="mode" class="sub">Comparison report</span>
+  <div class="actions">
+    <select id="history" aria-label="Run history" hidden></select>
+    <button id="new" class="primary" hidden>+ New comparison</button>
+    <button id="watch" hidden>▷ Video</button>
+    <button id="download" hidden><svg aria-hidden="true" width="15" height="15" viewBox="0 0 16 16"><path d="M8 1v9m-4-4 4 4 4-4M2 11v3h12v-3" fill="none" stroke="currentColor" stroke-width="1.5"/></svg> Export JSON</button>
+  </div>
+</div></header>
+<main class="wrap">
+  <noscript>JavaScript is required to inspect this report. The same comparison is available in comparison.json.</noscript>
+  <div role="status" id="notice" hidden></div>
+  <section id="empty" hidden>
+    <div class="eyebrow">Workspace</div>
+    <h1>Compare two policy runs</h1>
+    <p>Choose two recordings or suites from the mounted workspace. Faultline will check the starting states and score both runs again.</p>
+    <button id="start" class="primary">Choose recordings</button>
+  </section>
+  <section id="report" hidden>
+    <section id="example" hidden>
+      <div><h2></h2><p class="sub"></p></div>
+      <div id="routes" role="group" aria-label="Choose a comparison"></div>
+    </section>
+    <div class="overview">
+      <div>
+        <div class="eyebrow">Baseline <span>→</span> Candidate</div>
+        <h1><span id="baseline"></span> <span class="arrow">→</span> <span id="candidate"></span></h1>
+      </div>
+      <div class="check"><span id="status"></span><div class="sub" id="gate"></div></div>
+    </div>
+    <div id="stats"></div>
+    <div id="totals" class="sub"></div>
+    <div id="insights" aria-label="Matched outcomes" hidden></div>
+    <p id="issues" hidden></p>
+    <div class="grid">
+      <aside>
+        <div class="panel-title"><h2>Cases</h2><span id="resultCount" class="sub"></span></div>
+        <div class="filters">
+          <input type="search" id="query" placeholder="Find a case" aria-label="Find a case">
+          <select id="filter" aria-label="Filter cases">
+            <option value="all">All changes</option>
+            <option value="regressed">Regressed</option>
+            <option value="improved">Improved</option>
+            <option value="still_failing">Still failing</option>
+            <option value="unchanged">Unchanged</option>
+            <option value="inconclusive">Inconclusive</option>
+            <option value="lost">Task lost</option>
+            <option value="gained">Task gained</option>
+            <option value="disturbed">Disturbance</option>
+            <option value="persistence" hidden>Follow-up loss</option>
+          </select>
+        </div>
+        <div id="list"></div>
+      </aside>
+      <article>
+        <div class="panel-title"><h2 id="case"></h2><span id="change"></span></div>
+        <div id="detail"></div>
+      </article>
+    </div>
+    <div id="video" hidden>
+      <div class="panel-title"><h2>Attached video</h2><span id="clipName" class="sub"></span><button id="saveClip">Save MP4</button></div>
+      <video id="clip" controls playsinline preload="metadata"></video>
+    </div>
+    <footer><span id="schema"></span><span>Motion checks use every recorded physics step.</span></footer>
+  </section>
+</main>
+<dialog id="setup" aria-labelledby="setupTitle">
+  <form id="options">
+    <div class="panel-title"><h2 id="setupTitle">New comparison</h2><button type="button" id="cancel" aria-label="Close">×</button></div>
+    <label id="modeChoice" hidden>Input
+      <select id="inputMode"><option value="saved">Saved recordings</option><option value="fresh">Fresh MuJoCo trials</option></select>
+    </label>
+    <p id="guide"></p>
+    <label>Baseline <select required id="left"></select></label>
+    <label>Candidate <select required id="right"></select></label>
+    <label>Block a release on
+      <select id="rule" aria-describedby="gateWarning"><option value="all">Any candidate failure</option><option value="regressions">Newly failing checks only</option></select>
+    </label>
+    <p id="gateWarning" class="problem" hidden>An existing failure can get worse. Task and LIBERO compare each object's displacement and rotation separately. Classic placement recordings use one motion check.</p>
+    <label><span id="limitName">Minimum matched cases</span> <input type="number" id="min" min="1" max="10000" value="1" required></label>
+    <label id="seedLabel" hidden>Random seed <input type="number" id="seed" min="0" max="4294967295" value="0"></label>
+    <p class="sub">Missing or incompatible data always blocks a release.</p>
+    <p id="formMessage" role="alert"></p>
+    <button type="submit" id="submit" class="primary">Compare recordings</button>
+  </form>
+</dialog>
+<dialog id="auth" aria-labelledby="authTitle">
+ <form id="login">
+  <h2 id="authTitle">Connect to this workspace</h2>
+  <p>Enter your Faultline access token. It stays in this tab until you reload or close it.</p>
+  <label>Token <input id="password" autocomplete="off" type="password" required></label>
+  <p id="authMessage" role="alert"></p>
+  <button type="submit" class="primary">Connect</button>
+ </form>
+</dialog>
+<script type="application/json" id="data">{"report":{"schema":"faultline.comparison/1","labels":{"baseline":"Clean run","candidate":"Bump"},"verdict":"FAIL","gate":"all","mode":"policy","transitions":{"completion":{"paired":1,"both_passed":1,"both_failed":0,"lost":0,"gained":0,"changed":0},"constraint":{"paired":1,"both_passed":0,"both_failed":0,"lost":1,"gained":0,"changed":1},"constraint_on_shared_successes":{"paired":1,"both_passed":0,"both_failed":0,"lost":1,"gained":0,"changed":1}},"follow_up_seconds":null,"procedure":null,"min_pairs":1,"total":1,"paired":1,"counts":{"regressed":1,"improved":0,"unchanged":0,"still_failing":0,"inconclusive":0,"baseline_failed":0,"baseline_completion_passed":1,"baseline_constraint_passed":1,"baseline_completed_with_motion_failure":0,"candidate_failed":1,"candidate_completion_passed":1,"candidate_constraint_passed":0,"candidate_completed_with_motion_failure":1},"issues":[],"cases":[{"case":"episode","change":"regressed","regressions":["constraint"],"improvements":[],"changes":{"baseline_engine":"Synthetic","candidate_engine":"Synthetic","policy_changed":true,"checkpoint_changed":false,"seed_changed":false,"engine_changed":false,"simulator_changed":false,"version_changed":false,"environment_changed":false,"configuration_changed":false,"scene_changed":false,"start_changed":false,"recorded_scene_changed":false,"recorded_start_changed":false},"matched_on":"recorded","baseline":{"verdict":"PASS","completion":"PASS","constraint":"PASS","issues":[],"first_observed":null,"body":"neighbor","dt":0.002,"samples":101,"limit_mm":10.0,"peak_mm":0.0,"peak_step":0,"last_mm":0.0,"control_interval":20,"movement":[[0,0.0],[2,0.0],[4,0.0],[6,0.0],[8,0.0],[10,0.0],[12,0.0],[14,0.0],[16,0.0],[18,0.0],[20,0.0],[22,0.0],[24,0.0],[26,0.0],[28,0.0],[30,0.0],[32,0.0],[34,0.0],[36,0.0],[38,0.0],[40,0.0],[42,0.0],[43,0.0],[44,0.0],[45,0.0],[46,0.0],[47,0.0],[48,0.0],[49,0.0],[50,0.0],[51,0.0],[52,0.0],[53,0.0],[54,0.0],[55,0.0],[56,0.0],[57,0.0],[58,0.0],[59,0.0],[60,0.0],[61,0.0],[62,0.0],[63,0.0],[64,0.0],[65,0.0],[66,0.0],[67,0.0],[68,0.0],[69,0.0],[70,0.0],[71,0.0],[72,0.0],[73,0.0],[74,0.0],[75,0.0],[76,0.0],[77,0.0],[78,0.0],[79,0.0],[80,0.0],[81,0.0],[82,0.0],[83,0.0],[84,0.0],[85,0.0],[86,0.0],[87,0.0],[88,0.0],[89,0.0],[90,0.0],[91,0.0],[92,0.0],[93,0.0],[94,0.0],[95,0.0],[96,0.0],[97,0.0],[98,0.0],[99,0.0],[100,0.0]]},"candidate":{"verdict":"FAIL","completion":"PASS","constraint":"FAIL","issues":[],"first_observed":{"rule":"displacement_m","step":42,"value":0.024999999999999994,"limit":0.01,"body":"neighbor","seconds":0.084,"control":2},"body":"neighbor","dt":0.002,"samples":101,"limit_mm":10.0,"peak_mm":24.999999999999993,"peak_step":42,"last_mm":0.0,"control_interval":20,"movement":[[0,0.0],[2,0.0],[4,0.0],[6,0.0],[8,0.0],[10,0.0],[12,0.0],[14,0.0],[16,0.0],[18,0.0],[20,0.0],[22,0.0],[24,0.0],[26,0.0],[28,0.0],[30,0.0],[32,0.0],[34,0.0],[36,0.0],[38,0.0],[40,0.0],[41,0.0],[42,25.0],[43,25.0],[44,25.0],[45,0.0],[46,0.0],[47,0.0],[48,0.0],[49,0.0],[50,0.0],[51,0.0],[52,0.0],[53,0.0],[54,0.0],[55,0.0],[56,0.0],[57,0.0],[58,0.0],[59,0.0],[60,0.0],[61,0.0],[62,0.0],[63,0.0],[64,0.0],[65,0.0],[66,0.0],[67,0.0],[68,0.0],[69,0.0],[70,0.0],[71,0.0],[72,0.0],[73,0.0],[74,0.0],[75,0.0],[76,0.0],[77,0.0],[78,0.0],[79,0.0],[80,0.0],[81,0.0],[82,0.0],[83,0.0],[84,0.0],[85,0.0],[86,0.0],[87,0.0],[88,0.0],[89,0.0],[90,0.0],[91,0.0],[92,0.0],[93,0.0],[94,0.0],[95,0.0],[96,0.0],[97,0.0],[98,0.0],[99,0.0],[100,0.0]]},"identity":{"family":"synthetic","runtime":"synthetic","scene":"c2c0a83607e4c36fabd596b121f4a57ca5a290310cc0e0788a4be577d8c76325","start":"f8ffd840230e417c94014d4761eafac7a27b5789b0f05d53eec4bc5406433f4b","policy":"synthetic/clean","engine":"Synthetic","reset":null,"version":null,"seed":null,"checkpoint_revision":null,"initial_state_sha256":null},"candidate_identity":{"family":"synthetic","runtime":"synthetic","scene":"c2c0a83607e4c36fabd596b121f4a57ca5a290310cc0e0788a4be577d8c76325","start":"f8ffd840230e417c94014d4761eafac7a27b5789b0f05d53eec4bc5406433f4b","policy":"synthetic/transient","engine":"Synthetic","reset":null,"version":null,"seed":null,"checkpoint_revision":null,"initial_state_sha256":null},"candidate_policy":"synthetic/transient"}]},"clip":null,"example":{"mode":"Synthetic tabletop demo","title":"Both runs reach the goal.","description":"A nearby object exceeds its limit for just three physics steps. The final frame looks the same in both runs.","choices":["Regression","Fix"],"alternative":{"schema":"faultline.comparison/1","labels":{"baseline":"Bump","candidate":"Clean run"},"verdict":"PASS","gate":"all","mode":"policy","transitions":{"completion":{"paired":1,"both_passed":1,"both_failed":0,"lost":0,"gained":0,"changed":0},"constraint":{"paired":1,"both_passed":0,"both_failed":0,"lost":0,"gained":1,"changed":1},"constraint_on_shared_successes":{"paired":1,"both_passed":0,"both_failed":0,"lost":0,"gained":1,"changed":1}},"follow_up_seconds":null,"procedure":null,"min_pairs":1,"total":1,"paired":1,"counts":{"regressed":0,"improved":1,"unchanged":0,"still_failing":0,"inconclusive":0,"baseline_failed":1,"baseline_completion_passed":1,"baseline_constraint_passed":0,"baseline_completed_with_motion_failure":1,"candidate_failed":0,"candidate_completion_passed":1,"candidate_constraint_passed":1,"candidate_completed_with_motion_failure":0},"issues":[],"cases":[{"case":"episode","change":"improved","regressions":[],"improvements":["constraint"],"changes":{"baseline_engine":"Synthetic","candidate_engine":"Synthetic","policy_changed":true,"checkpoint_changed":false,"seed_changed":false,"engine_changed":false,"simulator_changed":false,"version_changed":false,"environment_changed":false,"configuration_changed":false,"scene_changed":false,"start_changed":false,"recorded_scene_changed":false,"recorded_start_changed":false},"matched_on":"recorded","baseline":{"verdict":"FAIL","completion":"PASS","constraint":"FAIL","issues":[],"first_observed":{"rule":"displacement_m","step":42,"value":0.024999999999999994,"limit":0.01,"body":"neighbor","seconds":0.084,"control":2},"body":"neighbor","dt":0.002,"samples":101,"limit_mm":10.0,"peak_mm":24.999999999999993,"peak_step":42,"last_mm":0.0,"control_interval":20,"movement":[[0,0.0],[2,0.0],[4,0.0],[6,0.0],[8,0.0],[10,0.0],[12,0.0],[14,0.0],[16,0.0],[18,0.0],[20,0.0],[22,0.0],[24,0.0],[26,0.0],[28,0.0],[30,0.0],[32,0.0],[34,0.0],[36,0.0],[38,0.0],[40,0.0],[41,0.0],[42,25.0],[43,25.0],[44,25.0],[45,0.0],[46,0.0],[47,0.0],[48,0.0],[49,0.0],[50,0.0],[51,0.0],[52,0.0],[53,0.0],[54,0.0],[55,0.0],[56,0.0],[57,0.0],[58,0.0],[59,0.0],[60,0.0],[61,0.0],[62,0.0],[63,0.0],[64,0.0],[65,0.0],[66,0.0],[67,0.0],[68,0.0],[69,0.0],[70,0.0],[71,0.0],[72,0.0],[73,0.0],[74,0.0],[75,0.0],[76,0.0],[77,0.0],[78,0.0],[79,0.0],[80,0.0],[81,0.0],[82,0.0],[83,0.0],[84,0.0],[85,0.0],[86,0.0],[87,0.0],[88,0.0],[89,0.0],[90,0.0],[91,0.0],[92,0.0],[93,0.0],[94,0.0],[95,0.0],[96,0.0],[97,0.0],[98,0.0],[99,0.0],[100,0.0]]},"candidate":{"verdict":"PASS","completion":"PASS","constraint":"PASS","issues":[],"first_observed":null,"body":"neighbor","dt":0.002,"samples":101,"limit_mm":10.0,"peak_mm":0.0,"peak_step":0,"last_mm":0.0,"control_interval":20,"movement":[[0,0.0],[2,0.0],[4,0.0],[6,0.0],[8,0.0],[10,0.0],[12,0.0],[14,0.0],[16,0.0],[18,0.0],[20,0.0],[22,0.0],[24,0.0],[26,0.0],[28,0.0],[30,0.0],[32,0.0],[34,0.0],[36,0.0],[38,0.0],[40,0.0],[42,0.0],[43,0.0],[44,0.0],[45,0.0],[46,0.0],[47,0.0],[48,0.0],[49,0.0],[50,0.0],[51,0.0],[52,0.0],[53,0.0],[54,0.0],[55,0.0],[56,0.0],[57,0.0],[58,0.0],[59,0.0],[60,0.0],[61,0.0],[62,0.0],[63,0.0],[64,0.0],[65,0.0],[66,0.0],[67,0.0],[68,0.0],[69,0.0],[70,0.0],[71,0.0],[72,0.0],[73,0.0],[74,0.0],[75,0.0],[76,0.0],[77,0.0],[78,0.0],[79,0.0],[80,0.0],[81,0.0],[82,0.0],[83,0.0],[84,0.0],[85,0.0],[86,0.0],[87,0.0],[88,0.0],[89,0.0],[90,0.0],[91,0.0],[92,0.0],[93,0.0],[94,0.0],[95,0.0],[96,0.0],[97,0.0],[98,0.0],[99,0.0],[100,0.0]]},"identity":{"family":"synthetic","runtime":"synthetic","scene":"c2c0a83607e4c36fabd596b121f4a57ca5a290310cc0e0788a4be577d8c76325","start":"f8ffd840230e417c94014d4761eafac7a27b5789b0f05d53eec4bc5406433f4b","policy":"synthetic/transient","engine":"Synthetic","reset":null,"version":null,"seed":null,"checkpoint_revision":null,"initial_state_sha256":null},"candidate_identity":{"family":"synthetic","runtime":"synthetic","scene":"c2c0a83607e4c36fabd596b121f4a57ca5a290310cc0e0788a4be577d8c76325","start":"f8ffd840230e417c94014d4761eafac7a27b5789b0f05d53eec4bc5406433f4b","policy":"synthetic/clean","engine":"Synthetic","reset":null,"version":null,"seed":null,"checkpoint_revision":null,"initial_state_sha256":null},"candidate_policy":"synthetic/clean"}]}}}</script>
+<script>"use strict";
+(() => {
+  const $ = id => document.getElementById(id);
+  const initial = JSON.parse($("data").textContent);
+  const order = ["regressed", "inconclusive", "still_failing", "improved", "unchanged"];
+  const selectedRule = new WeakMap();
+  let report, selected, rows;
+  function el(name, className, text) {
+    const node = document.createElement(name);
+    if (className) node.className = className;
+    if (text != null) node.textContent = text;
+    return node;
+  }
+  function tag(value) {
+    if (["regressed", "still_failing", "FAIL"].includes(value)) return "bad";
+    if (["PASS", "improved"].includes(value)) return "good";
+    return value === "unchanged" ? "neutral" : "warn";
+  }
+  const label = value => value.toLowerCase().replaceAll("_", " ");
+  function badge(node, value) {
+    node.className = "tag " + tag(value);
+    node.textContent = label(value);
+    return node;
+  }
+  const mm = v => v == null ? "—" : (v > 0 && v < .01 ? "<0.01" : v.toFixed(2)) + " mm";
+  const time = v => v == null ? "—" : v.toFixed(3) + " s";
+  const radians = value => value == null ? "—" :
+    (value > 0 && value < .001 ? "<0.001" : value.toFixed(3)) + " rad";
+  const angular = {scale:1, format:radians, unit:"rad", units:"radians"};
+  const motionMetrics = {
+    displacement_m: {title:"Displacement", scale:1000, format:mm, unit:"mm", units:"millimeters"},
+    rotation_rad: {title:"Rotation", ...angular},
+    tilt_rad: {title:"Tilt", ...angular}
+  };
+  const checkName = check => check.name ?? check.body;
+  const checkTitle = check => check.rule === "predicate" ? "Condition" :
+    check.rule === "maximum" ? "Maximum" : motionMetrics[check.rule].title;
+  function metricFor(check, before) {
+    if (check.rule === "predicate") {
+      return {title:"Condition", scale:1, predicate:true, unit:"state", units:"pass or fail",
+        format:value => value == null ? "—" : value ? "Pass" : "Fail"};
+    }
+    if (check.rule === "maximum") {
+      const unit = check.unit;
+      const crossings = [check.value,check.first_observed?.value,before?.first_observed?.value]
+        .filter(value => value > check.limit);
+      let digits = 4;
+      while (digits < 17 && crossings.some(value =>
+        value.toPrecision(digits) === check.limit.toPrecision(digits))) digits++;
+      return {title:"Maximum", scale:1, unit, units:unit, measured:true,
+        format:value => value == null ? "—" : Number(value.toPrecision(digits)) + " " + unit};
+    }
+    const metric = motionMetrics[check.rule];
+    if (check.rule !== "tilt_rad") return metric;
+    const limit = check.limit;
+    const crossings = [check.value, check.first_observed?.value, before?.first_observed?.value]
+      .filter(value => value > limit);
+    if (limit >= .001 && crossings.every(value => radians(value) !== radians(limit))) return metric;
+    // Keep the first crossing visibly above the limit even for tiny angles.
+    let digits = 6;
+    while (digits < 17 && crossings.some(value => value.toPrecision(digits) === limit.toPrecision(digits))) digits++;
+    const format = value => value == null ? "—" : Number(value.toPrecision(digits)) + " rad";
+    return {...metric, format};
+  }
+
+  function showInsights(data) {
+    const panel = $("insights");
+    panel.replaceChildren();
+    const task = data.transitions?.completion;
+    const simulator = data.mode === "simulator";
+    const follow = data.follow_up_seconds;
+    $("filter").querySelector('[value="persistence"]').hidden = !follow;
+    panel.hidden = !task || !data.paired || (!simulator && !follow && !task.changed);
+    if (panel.hidden) return;
+    const {counts:c} = data;
+    function jump(parent, text, filter, tone, count) {
+      const active = data.total > 1 && count > 0;
+      const chip = el(active ? "button" : "span", count ? tone : "neutral", text);
+      if (active) chip.onclick = () => {
+        $("query").value = "";
+        $("filter").value = filter;
+        listCases();
+        $("filter").focus();
+      };
+      parent.append(chip);
+    }
+    function group(title) {
+      const block = el("div", "insight");
+      block.append(el("div","sub",title));
+      const row = el("div","insight-row");
+      block.append(row);
+      panel.append(block);
+      return row;
+    }
+    const shifts = group("Task outcome changed on " + task.changed + " of " + task.paired + " starts");
+    jump(shifts, task.lost + " lost", "lost", "bad", task.lost);
+    jump(shifts, task.gained + " gained", "gained", "good", task.gained);
+    function fraction(side, numerator, denominator) {
+      const n = c[side + denominator];
+      return n ? c[side + numerator] + " / " + n : "—";
+    }
+    const disturbed = group("Motion failures on completed tasks");
+    const motion = side => fraction(side, "_completed_with_motion_failure", "_completion_passed");
+    jump(disturbed, motion("baseline") + " → " + motion("candidate"), "disturbed", "",
+      c.baseline_completed_with_motion_failure + c.candidate_completed_with_motion_failure);
+    if (follow) {
+      const loss = side => fraction(side, "_follow_up_failed", "_follow_up_checked");
+      const persistence = group("Lost completion during " + follow + " s");
+      jump(persistence, loss("baseline") + " → " + loss("candidate"), "persistence", "",
+        c.baseline_follow_up_failed + c.candidate_follow_up_failed);
+      persistence.append(el("span","sub","At end  " + c.baseline_lost_at_end + " → " + c.candidate_lost_at_end));
+    }
+  }
+
+  function render(data) {
+    report = data;
+    $("report").hidden = $("download").hidden = false;
+    $("report").classList.toggle("one-pair", data.total === 1);
+    $("empty").hidden = true;
+    const builds = data.mode === "simulator" && data.cases.find(row => !row.problem)?.changes;
+    const baseline = builds ? builds.baseline_engine : data.labels.baseline;
+    const candidate = builds ? builds.candidate_engine : data.labels.candidate;
+    $("baseline").textContent = baseline;
+    $("candidate").textContent = candidate;
+    document.title = "Faultline · " + baseline + " → " + candidate;
+    badge($("status"), data.verdict);
+    $("gate").textContent = data.gate === "all" ? "Gate on any failure" : "Gate on newly failing checks";
+    $("stats").replaceChildren();
+    const counts = data.counts;
+    $("totals").textContent = data.paired ? "Task completed  " + counts.baseline_completion_passed + " → " +
+      counts.candidate_completion_passed + "   ·   Within limits  " + counts.baseline_constraint_passed +
+      " → " + counts.candidate_constraint_passed + "   ·   Out of " + data.paired + " matched" : "";
+    if (data.total === 1 && data.paired) {
+      const task = data.cases[0].candidate.completion_id;
+      $("totals").textContent = task ? "Completion check · " + task : "One matched start";
+    }
+    if (builds) $("totals").textContent += "   ·   Same policy ID";
+    showInsights(data);
+    for (const [name, value, tone] of [
+      ["Matched cases", data.paired, ""], ["Regressed", counts.regressed, "bad"],
+      ["Improved", counts.improved, "good"], ["Still failing", counts.still_failing, "bad"],
+      ["Inconclusive", counts.inconclusive, "warn"],
+    ]) {
+      const stat = el("div", "stat");
+      const score = el("strong", value ? tone : "neutral", value);
+      if (name === "Matched cases") score.append(el("small", "", " / " + data.total));
+      stat.append(el("span", "sub", name), score);
+      $("stats").append(stat);
+    }
+    const messages = [...data.issues];
+    if (data.gate === "regressions" && counts.candidate_failed && !counts.regressed) {
+      messages.push("Candidate failures remain. An already failing check can get worse without blocking this gate.");
+    }
+    $("issues").textContent = messages.join(". ");
+    $("issues").hidden = !messages.length;
+    $("schema").textContent = "Faultline  /  " + data.schema;
+    rows = data.cases.slice().sort((a,b) => order.indexOf(a.change) - order.indexOf(b.change));
+    selected = rows[0];
+    $("filter").value = "all";
+    $("query").value = "";
+    listCases();
+    $("list").scrollTop = 0;
+  }
+
+  function matches(row, filter) {
+    if (filter === "all" || filter === row.change) return true;
+    if (row.problem) return false;
+    const {baseline:a, candidate:b} = row;
+    if (filter === "lost") return a.completion === "PASS" && b.completion === "FAIL";
+    if (filter === "gained") return a.completion === "FAIL" && b.completion === "PASS";
+    if (filter === "disturbed") return [a,b].some(side => side.completion === "PASS" && side.constraint === "FAIL");
+    if (filter === "persistence") return [a,b].some(side => side.follow_up?.outcome === "FAIL");
+    return false;
+  }
+
+  function listCases() {
+    const filter = $("filter").value;
+    const query = $("query").value.toLowerCase().trim();
+    const visible = rows.filter(row => matches(row,filter) &&
+      row.case.toLowerCase().includes(query));
+    $("resultCount").textContent = visible.length + " of " + rows.length;
+    const list = $("list");
+    list.replaceChildren();
+    if (!visible.includes(selected)) selected = visible[0];
+    let start = 0;
+    function more() {
+      const page = visible.slice(start, start + 100);
+      for (const row of page) {
+        const button = el("button");
+        button.append(el("span", "", row.case), badge(el("span"), row.change));
+        if (selected === row) button.setAttribute("aria-current","true");
+        button.onclick = () => {
+          list.querySelector("[aria-current]")?.removeAttribute("aria-current");
+          button.setAttribute("aria-current","true");
+          selected = row;
+          showCase();
+        };
+        list.append(button);
+      }
+      start += page.length;
+      if (visible.length > start) {
+        const next = el("button", "", "Show more cases");
+        next.onclick = () => { next.remove(); more(); };
+        list.append(next);
+      }
+    }
+    more();
+    if (!visible.length) list.append(el("p", "sub", "No cases match these filters."));
+    showCase();
+  }
+
+  function describe(row) {
+    const {baseline:a, candidate:b} = row;
+    const messages = [];
+    if (a.completion === "PASS" && b.completion === "PASS") {
+      messages.push("Both runs completed the task.");
+    } else if (a.completion !== b.completion && a.task && b.task) {
+      const baselinePass = a.completion === "PASS";
+      const passed = baselinePass ? a.task : b.task;
+      const failed = baselinePass ? b.task : a.task;
+      messages.push("The " + (baselinePass ? "baseline" : "candidate") + " finished in " +
+        time(passed.elapsed_s) + ". The " + (baselinePass ? "candidate" : "baseline") +
+        " timed out after " + time(failed.elapsed_s) + ".");
+    } else if (a.completion !== b.completion) {
+      messages.push("Only the " + (a.completion === "PASS" ? "baseline" : "candidate") + " completed the task.");
+    } else {
+      messages.push("Neither run completed the task.");
+    }
+    if (a.planned_samples && b.planned_samples &&
+        (a.samples < a.planned_samples || b.samples < b.planned_samples)) {
+      messages.push("The baseline ended at step " + (a.samples - 1) + " and the candidate at step " +
+        (b.samples - 1) + ". Both could finish early within the " + (a.planned_samples - 1) +
+        "-step budget.");
+    }
+    if (b.completion_failed_step != null) {
+      messages.push("The candidate's completion signal was false at step " + b.completion_failed_step + " in the final hold window.");
+    }
+    for (const [name,run] of [["Baseline",a],["Candidate",b]]) {
+      const result = run.follow_up;
+      if (!result || result.first_loss_step == null) continue;
+      messages.push(name + " lost completion after " + time(result.first_loss_s) +
+        " (step " + result.first_loss_step + ") and " +
+        (result.at_end ? "recovered by the last check." : "was still incomplete at the last check."));
+    }
+    const changeset = row.constraint_changes ?? row.motion_changes;
+    if (changeset?.length) {
+      for (const [change, verb] of [["regressed","New violation"],["improved","Fixed"]]) {
+        const changes = changeset.filter(item => item.change === change);
+        const grouped = new Map();
+        for (const item of changes) {
+          const name = checkName(item);
+          if (!grouped.has(name)) grouped.set(name,[]);
+          grouped.get(name).push(checkTitle(item).toLowerCase());
+        }
+        const affected = Array.from(grouped, ([name, rules]) =>
+          rules.length === 1 && ["condition","maximum"].includes(rules[0]) ?
+          name : name + " (" + rules.join(" and ") + ")");
+        const heading = change === "regressed" && changes.length > 1 ? "New violations" : verb;
+        if (affected.length) messages.push(heading + " · " + affected.join(", ") + ".");
+      }
+      return messages.join(" ");
+    }
+    const event = b.first_observed || a.first_observed;
+    if (event) {
+      const who = b.first_observed ? "candidate" : "baseline";
+      if (event.name) {
+        messages.push("The " + who + " failed " + event.name + " at step " + event.step + ".");
+        return messages.join(" ");
+      }
+      const {title, scale, format, unit} = metricFor(event);
+      const limit = format(scale * event.limit);
+      const value = unit === "rad" ? " (" + format(event.value) + ")" : "";
+      messages.push("The " + who + " exceeded the " + limit + " " + title.toLowerCase() + " limit for " +
+        event.body + " at step " + event.step + value + ".");
+    } else {
+      messages.push("Both passed all constraints.");
+    }
+    return messages.join(" ");
+  }
+
+  function showCase() {
+    const box = $("detail");
+    box.replaceChildren();
+    const row = selected;
+    $("change").hidden = !row;
+    $("case").textContent = row?.case === "episode" && report.total === 1 ?
+      "Task and constraint checks" : row?.case || "No matching cases";
+    if (!row) {
+      box.append(el("p", "sub", "Clear the search or choose another filter."));
+      return;
+    }
+    badge($("change"), row.change);
+    const {baseline:a, candidate:b, identity} = row;
+    if (row.problem) {
+      const notes = [row.problem];
+      if (row.changes) {
+        const d = row.changes;
+        if (d.simulator_changed) notes.push(d.baseline_engine + " → " + d.candidate_engine);
+        const changed = [["policy","policy"], ["environment","environment"],
+          ["configuration","configuration"], ["scene","scene or rules"], ["start","start or seed"]]
+          .filter(([field]) => d[field + "_changed"]).map(([,name]) => name);
+        if (changed.length) notes.push("Changed " + changed.join(", "));
+      }
+      for (const side of ["baseline", "candidate"]) {
+        for (const issue of row[side]?.issues || []) notes.push(side + " · " + issue);
+      }
+      box.append(el("p", "problem", notes.join(" · ")));
+      if (!a || !b) return;
+      if ([a,b].some(run => run.checks?.some(check => check.name))) {
+        for (const [label, run] of [["Baseline",a],["Candidate",b]]) {
+          const failure = run.first_observed;
+          if (failure) box.append(el("p","description",label + " · " + checkName(failure) +
+            " failed at step " + failure.step + "."));
+        }
+        return;
+      }
+    } else {
+      box.append(el("p", "description", describe(row)));
+    }
+    const first = b.first_observed || a.first_observed;
+    const taskView = a.task && b.task && !first && (a.completion === "FAIL" || b.completion === "FAIL");
+    const builds = row.changes?.version_changed ? identity.engine + " → " + row.changes.candidate_engine : identity.engine;
+    const info = el("div","provenance",builds + "   /   " + (1000 * b.dt).toLocaleString("en-US",{maximumSignificantDigits:5}) +
+      " ms per step   /   " + b.samples.toLocaleString("en-US") + " candidate samples");
+    if (row.candidate_identity) {
+      const ids = [identity,row.candidate_identity];
+      const text = (name, read) => {
+        const values = ids.map(read);
+        if (values.some(value => value != null)) {
+          info.append(el("div","",name + "  " + (values[0] === values[1] ? values[0] :
+            values.map(value => value ?? "unknown").join(" → "))));
+        }
+      };
+      text("Seed", id => id.seed);
+      text("Checkpoint", id => id.checkpoint_revision?.slice(0,12));
+      text("Initial state", id => id.initial_state_sha256?.slice(0,12));
+      if (row.matched_on === "assigned" && row.changes.recorded_start_changed) {
+        info.append(el("div","","Same assigned reset, different recorded start"));
+      }
+      if (row.procedure) info.append(el("div","","Follow-up  " + row.procedure));
+    }
+    if (!row.problem && !taskView && a.checks && b.checks) {
+      if (a.follow_up?.timeline || b.follow_up?.timeline) showFollowUp(box, a, b);
+      showChecks(box, row);
+      box.append(info);
+      return;
+    }
+    const metrics = el("div", "metrics");
+    const firstLabel = !b.first_observed && first ? "Baseline violation" : "First violation";
+    const closeCount = t => t.close_commands + " / " + t.controls;
+    const readings = taskView ?
+      [["Baseline lift",mm(a.task.peak_rise_mm)],["Candidate lift",mm(b.task.peak_rise_mm)],
+        ["Candidate closes",closeCount(b.task)]] :
+      [[firstLabel,time(first?.seconds)],["Candidate peak",mm(b.peak_mm)],["Last sample",mm(b.last_mm)]];
+    for (const [name,value] of readings) {
+      const metric = el("div","metric");
+      metric.append(el("div","sub",name), el("strong","",value));
+      metrics.append(metric);
+    }
+    box.append(metrics);
+    if (!row.problem && a.movement && b.movement && (taskView || a.body === b.body)) {
+      const heading = el("div", "reading");
+      const legend = el("div", "legend");
+      legend.append(el("span","","Baseline"), el("span","","Candidate"));
+      const title = taskView ? "Lift above start · " + b.task.target : "Displacement · " + b.body;
+      heading.append(el("strong","",title), legend);
+      const graph = el("div");
+      box.append(heading, graph);
+      plot(graph,a,b,taskView);
+    } else if (a.body !== b.body) {
+      box.append(el("p","sub","Measurements concern different objects. Baseline · " + a.body + " / Candidate · " + b.body));
+    } else if (!a.movement || !b.movement) {
+      box.append(el("p","sub","For a step plot, compare this individual pair. " + b.body));
+    }
+    const table = el("table");
+    const header = el("tr");
+    for (const title of ["Check","Baseline","Candidate"]) header.append(el("th","",title));
+    table.append(header);
+    for (const [name,field] of [["Task completion","completion"],["Movement limits","constraint"],["Peak displacement","peak_mm"]]) {
+      const line = el("tr");
+      line.append(el("th","",name));
+      for (const side of [a,b]) {
+        line.append(field === "peak_mm" ? el("td","",mm(side[field])) : el("td",tag(side[field]),side[field]));
+      }
+      table.append(line);
+    }
+    if (taskView) {
+      for (const [name,format] of [["Close commands",closeCount],["Elapsed time",t => time(t.elapsed_s)]]) {
+        const line = el("tr");
+        line.append(el("th","",name),el("td","",format(a.task)),el("td","",format(b.task)));
+        table.append(line);
+      }
+    }
+    box.append(table,info);
+  }
+
+  function showFollowUp(box, a, b) {
+    const panel = el("div","continuation");
+    const heading = el("div","reading");
+    heading.append(el("strong","","After task completion"),
+      el("span","sub","0 → +" + report.follow_up_seconds + " s"));
+    panel.append(heading);
+    for (const [name, run] of [["Baseline",a],["Candidate",b]]) {
+      const follow = run.follow_up;
+      const row = el("div","control-row");
+      row.append(el("span","sub",name));
+      if (follow?.timeline) {
+        const strip = el("div","control-strip");
+        strip.setAttribute("role","img");
+        strip.setAttribute("aria-label", name + " · " + follow.observed + " controls · " +
+          (follow.first_loss_step == null ? "Complete throughout" : "First loss after " + time(follow.first_loss_s)));
+        Array.from(follow.timeline).forEach((bit,i) => {
+          const mark = el("span",bit === "1" ? "held" : "lost");
+          mark.title = name + " · +" + time(follow.seconds*(i+1)/follow.expected) +
+            (bit === "1" ? " · Complete" : " · Incomplete");
+          strip.append(mark);
+        });
+        row.append(strip);
+      } else {
+        row.append(el("span","sub","No primary success"));
+      }
+      panel.append(row);
+    }
+    panel.append(el("div","sub","Each mark is one control check. Short orange marks indicate lost completion."));
+    box.append(panel);
+  }
+
+  function showChecks(box, row) {
+    const {baseline:a, candidate:b} = row;
+    const key = check => JSON.stringify([checkName(check), check.rule]);
+    const previous = new Map(a.checks.map(check => [key(check), check]));
+    const changes = new Map((row.constraint_changes || row.motion_changes || []).map(item => [key(item), item.change]));
+    const event = row.first_new_constraint || row.first_new_motion || b.first_observed || a.first_observed;
+    const rank = check => changes.get(key(check)) === "regressed" ? 0 :
+      check.outcome === "FAIL" ? 1 : changes.get(key(check)) === "improved" ? 2 : 3;
+    const checks = b.checks.slice().sort((x,y) => rank(x) - rank(y) ||
+      Number(key(y) === key(event || {})) - Number(key(x) === key(event || {})));
+    const heading = el("div","reading");
+    const title = el("strong");
+    const legend = el("div","legend");
+    legend.append(el("span","","Baseline"),el("span","","Candidate"));
+    heading.append(title,legend);
+    const graph = el("div");
+    const reading = el("p","rule-reading");
+    reading.setAttribute("aria-live","polite");
+    const table = el("table","checks");
+    const header = el("tr");
+    for (const text of ["Check","Baseline","Candidate"]) header.append(el("th","",text));
+    const completion = el("tr");
+    completion.append(el("th","","Task completion"));
+    for (const run of [a,b]) completion.append(el("td",tag(run.completion),run.completion));
+    table.append(header,completion);
+    if (a.follow_up || b.follow_up) {
+      const through = el("tr"), endpoint = el("tr");
+      through.append(el("th","","Stayed complete for " + report.follow_up_seconds + " s"));
+      endpoint.append(el("th","","Complete at +" + report.follow_up_seconds + " s"));
+      for (const run of [a,b]) {
+        const follow = run.follow_up;
+        through.append(el("td",follow ? tag(follow.outcome) : "neutral",follow?.outcome || "—"));
+        endpoint.append(el("td","",!follow ? "—" : follow.at_end ? "Yes" : "No"));
+      }
+      table.append(through,endpoint);
+    }
+    box.append(heading,graph,reading,table);
+    const buttons = new Map();
+    function select(check) {
+      selectedRule.set(row,key(check));
+      for (const [id,button] of buttons) button.setAttribute("aria-pressed",String(id === key(check)));
+      const before = previous.get(key(check));
+      const metric = metricFor(check,before);
+      const {scale, format} = metric;
+      title.textContent = checkName(check) + " · " + metric.title;
+      const first = check.first_observed || before.first_observed;
+      const who = check.first_observed ? "Candidate" : "Baseline";
+      reading.textContent = "Limit " + format(scale * check.limit) + (!first ? " · Both within limit" :
+        first.step === 0 ? " · " + who + " exceeded the limit at step 0 (initial state)" :
+        " · " + who + " crossed at step " + first.step + " (" +
+        time(first.step * (check.first_observed ? b : a).dt) + ")");
+      const failed = check.first_observed ? check : before;
+      if (failed.intervals_above_limit) {
+        const n = failed.intervals_above_limit;
+        reading.textContent += " · " + n + (n === 1 ? " excursion" : " excursions") +
+          " · " + failed.samples_above_limit + " samples above the limit" +
+          (failed.above_limit_at_end ? " · Above at the end" : " · Back within the limit at the end");
+      }
+      if (metric.predicate) {
+        reading.textContent = "Required at every step" + (!first ? " · Both passed" :
+          " · " + who + " failed at step " + first.step + " (" +
+          time(first.step * (check.first_observed ? b : a).dt) + ")");
+      }
+      if (metric.measured && first) reading.textContent += " · Measured " + format(first.value);
+      if (check.name) reading.textContent += " · Rule version " + check.version;
+      if (check.rule === "tilt_rad" && check.local_up) {
+        if (first) reading.textContent += " · Measured " + format(first.value);
+        const axis = check.local_up.map(v => Number(v.toPrecision(4))).join(", ");
+        reading.textContent += " · Local up (" + axis + ") against world +Z";
+      }
+      if (check.curve && before.curve) {
+        const series = (run,item) => ({
+          dt:run.dt, samples:run.samples, limit:scale * item.limit, peak:scale * item.peak,
+          movement:item.curve.map(([step,value]) => [step,scale * value]),
+          first_observed:item.first_observed && {step:item.first_observed.step,
+            seconds:item.first_observed.step * run.dt}
+        });
+        plot(graph,series(a,before),series(b,check),false,metric);
+      } else {
+        graph.replaceChildren(el("p","sub","Compare this individual pair for a step plot."));
+      }
+    }
+    for (const check of checks) {
+      const before = previous.get(key(check));
+      const line = el("tr");
+      const name = el("th");
+      const button = el("button");
+      const {title, scale, format} = metricFor(check,before);
+      const label = title.toLowerCase();
+      button.append(el("strong","",checkName(check)),el("span","sub",label));
+      button.setAttribute("aria-label","Plot " + checkName(check) + " " + label);
+      button.onclick = () => select(check);
+      buttons.set(key(check),button);
+      name.append(button);
+      line.append(name);
+      for (const item of [before,check]) {
+        const cell = el("td",tag(item.outcome));
+        const value = item.rule === "predicate" ?
+          item.failed_samples + (item.failed_samples === 1 ? " failed step" : " failed steps") :
+          format(item.peak == null ? null : scale * item.peak);
+        cell.append(el("span","",value),
+          el("small","",item.outcome === "PASS" ? "Pass" : "Fail"));
+        line.append(cell);
+      }
+      table.append(line);
+    }
+    table.createCaption().textContent = "Select a check to plot its readings";
+    select(checks.find(check => key(check) === selectedRule.get(row)) || checks[0]);
+  }
+
+  function plot(box,a,b,taskView,metric=motionMetrics.displacement_m) {
+    const width = Math.max(235, box.clientWidth);
+    const height = width < 480 ? 174 : 196;
+    const end = Math.max((a.samples - 1) * a.dt, (b.samples - 1) * b.dt, b.dt);
+    const limit = b.limit ?? b.limit_mm;
+    const {title, format, unit, units} = metric;
+    const curve = run => taskView ? run.lift : run.movement;
+    const low = run => curve(run).reduce((v, point) => Math.min(v, point[1]), 0);
+    const minimum = metric.measured ? Math.min(limit, low(a), low(b)) : 0;
+    const maximum = metric.predicate ? 1 : taskView ? Math.max(a.task.peak_rise_mm,b.task.peak_rise_mm,1) :
+      Math.max(limit, a.peak ?? a.peak_mm, b.peak ?? b.peak_mm,
+        title === "Tilt" || metric.measured ? 0 : .001);
+    // Normalize before adding plot padding. Numeric rules may use signed readings.
+    const span = Math.max(Math.abs(minimum), maximum) || 1;
+    const min = minimum / span * 1.1;
+    const max = metric.predicate || (maximum === 0 && minimum === 0) ? 1 : maximum / span * 1.16;
+    const x = t => 49 + (width - 70) * t / end;
+    const yNorm = v => height - 29 - (height - 46) * (v-min) / (max-min);
+    const y = m => yNorm(m / span);
+    const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+    function add(type, attrs, text) {
+      const node = document.createElementNS(svg.namespaceURI, type);
+      for (const [k,v] of Object.entries(attrs)) node.setAttribute(k,v);
+      if (text !== undefined) node.textContent = text;
+      svg.append(node);
+      return node;
+    }
+    svg.setAttribute("viewBox", "0 0 " + width + " " + height);
+    svg.setAttribute("class","chart");
+    svg.setAttribute("role","img");
+    svg.setAttribute("aria-label",metric.predicate ? "Predicate pass and fail samples over time in seconds." :
+      taskView ? "Lift above the starting height in millimeters over time in seconds." :
+      title + " in " + units +
+      " over time in seconds. The limit is " + format(limit) + ".");
+    const text = (tx, ty, s, anchor, color) => add("text", {x:tx, y:ty, fill:color || "currentColor", "text-anchor":anchor || "middle"},s);
+    const line = (x1,y1,x2,y2,stroke,dash="none") => add("line",{x1,y1,x2,y2,stroke,"stroke-dasharray":dash});
+    const intervals = metric.predicate ? 1 : 4;
+    for (let i=0; i<=intervals; i++) {
+      const v = min + (max-min) * i / intervals;
+      line(x(0),yNorm(v),x(end),yNorm(v),"#30383e");
+      if (Number.isFinite(v * span))
+        text(x(0)-9,yNorm(v)+4,metric.predicate ? format(v) : String(+(v*span).toPrecision(3)),"end");
+    }
+    const ticks = width < 440 ? 3 : 6;
+    for (let i=0; i<=ticks; i++) {
+      const t = end * i / ticks;
+      text(x(t),height-7, +t.toPrecision(3) + "s");
+    }
+    const event = b.first_observed || a.first_observed;
+    if (!taskView && !metric.predicate) {
+      line(x(0),y(limit),x(end),y(limit),"#dbad63","5 4");
+      const threshold = title === "Tilt" || metric.measured ? format(limit) : +limit.toPrecision(4)+" " + unit;
+      const right = event && event.seconds < end / 2;
+      text(right ? x(end)-5 : x(0)+5,y(limit)-7,threshold.length > 24 ? "Limit" : threshold + " limit",
+        right ? "end" : "start","#efc47a");
+    }
+    for (const [run,color] of [[a, "#90baff"], [b, "#ff8155"]]) {
+      if (metric.predicate) {
+        for (const [s,m] of curve(run)) {
+          add("circle",{cx:x(s * run.dt),cy:y(m),r:run === a ? 3.5 : 2,fill:color});
+        }
+        continue;
+      }
+      const points = curve(run).map(([s,m]) => x(s * run.dt)+","+y(m)).join(" ");
+      add("polyline",{points,stroke:color,"stroke-width":2.3,fill:"none","stroke-linejoin":"round"});
+    }
+    if (event) {
+      const color = b.first_observed ? "#ff8155" : "#90baff";
+      const run = b.first_observed ? b : a;
+      const location = run.movement.find(([s]) => s === event.step);
+      line(x(event.seconds),yNorm(min),x(event.seconds),yNorm(max),color,"3 4");
+      if (location) add("circle",{cx:x(event.seconds),cy:y(location[1]),r:4,stroke:"#15191d","stroke-width":2,fill:color});
+    }
+    const pointer = line(0,yNorm(min),0,yNorm(max),"#d7dfeb");
+    pointer.setAttribute("visibility","hidden");
+    const caption = "Hover for sampled readings · " + unit;
+    const cursor = el("div","cursor",caption);
+    svg.onpointermove = e => {
+      const rect = svg.getBoundingClientRect();
+      const px = Math.min(x(end), Math.max(x(0), (e.clientX - rect.left) * width / rect.width));
+      const target = (px-x(0)) * end / (x(end)-x(0));
+      pointer.setAttribute("x1",px);
+      pointer.setAttribute("x2",px);
+      pointer.setAttribute("visibility","visible");
+      function nearest(run) {
+        if (target > (run.samples-1)*run.dt) return "ended";
+        const [s,m] = curve(run).reduce((p,v) => Math.abs(v[0]*run.dt-target)<Math.abs(p[0]*run.dt-target) ? v:p);
+        return time(s*run.dt) + " · " + format(m);
+      }
+      cursor.textContent = "Baseline " + nearest(a) + "  /  Candidate " + nearest(b);
+    };
+    svg.onpointerleave = () => {
+      cursor.textContent = caption;
+      pointer.setAttribute("visibility","hidden");
+    };
+    box.replaceChildren(svg,cursor);
+  }
+  let timeout;
+  window.addEventListener("resize", () => {
+    clearTimeout(timeout);
+    if (report) timeout = setTimeout(showCase,120);
+  });
+  $("query").oninput = $("filter").onchange = listCases;
+  $("download").onclick = () => {
+    const link = el("a");
+    link.download = "comparison.json";
+    link.href = URL.createObjectURL(new Blob([JSON.stringify(report)],{type:"application/json"}));
+    link.click();
+    setTimeout(() => URL.revokeObjectURL(link.href), 1000);
+  };
+  if (initial.report) {
+    render(initial.report);
+    if (initial.example) {
+      const intro = $("example");
+      intro.hidden = false;
+      intro.querySelector("h2").textContent = initial.example.title;
+      intro.querySelector("p").textContent = initial.example.description;
+      $("mode").textContent = initial.example.mode || "Drawer demo · MuJoCo";
+      $("status").setAttribute("aria-live","polite");
+      const choices = initial.example.choices || ["Right route", "Center route"];
+      for (const [index, result] of [initial.report, initial.example.alternative].entries()) {
+        const button = el("button","",choices[index]);
+        button.setAttribute("aria-pressed",String(result === initial.report));
+        button.onclick = () => {
+          for (const item of $("routes").children) item.setAttribute("aria-pressed",String(item === button));
+          render(result);
+        };
+        $("routes").append(button);
+      }
+    }
+    if (initial.clip) {
+      $("video").hidden = false;
+      $("watch").hidden = false;
+      $("watch").onclick = () => $("video").scrollIntoView({block:"start"});
+      $("clipName").textContent = initial.clip.name;
+      $("clip").src = "data:video/mp4;base64," + initial.clip.video;
+      $("saveClip").onclick = () => {
+        const link = el("a");
+        link.download = initial.clip.name;
+        link.href = $("clip").src;
+        link.click();
+      };
+    }
+    return;
+  }
+
+  // The server provides identifiers only. No local filesystem paths are accepted.
+  let token = "", active = 0, controllers = [], maxTrials = 0, choice = 0;
+  $("mode").textContent = "Workspace";
+  const notice = msg => { $("notice").textContent = msg; $("notice").hidden = !msg; };
+  async function api(path, body) {
+    const options = {headers:{},cache:"no-store",redirect:"error"};
+    if (token) options.headers.Authorization = "Bearer " + token;
+    if (body) {
+      options.method = "POST";
+      options.headers["Content-Type"] = "application/json";
+      options.body = JSON.stringify(body);
+    }
+    const result = await fetch("/api/" + path,options);
+    if (result.status === 401) {
+      $("setup").close();
+      $("authMessage").textContent = token ? "That token was rejected." : "";
+      if (!$("auth").open) $("auth").showModal();
+      token = "";
+      throw new Error("Access token required");
+    }
+    const response = await result.json();
+    if (!result.ok) throw new Error(response.error || "Request failed");
+    return response;
+  }
+  const option = (id,title) => new Option(title,id);
+  async function history(id) {
+    const page = await api("comparisons");
+    const entries = page.items;
+    controllers = page.controllers;
+    maxTrials = page.max_trials;
+    $("modeChoice").hidden = !controllers.length;
+    $("new").hidden = false;
+    $("history").hidden = !entries.length;
+    $("history").replaceChildren(...entries.map(item =>
+      option(item.id, item.baseline + " → " + item.candidate + " · " + (item.verdict || item.status) +
+        " · " + new Date(item.created_at).toLocaleString())));
+    if (id) $("history").value = id;
+    return entries;
+  }
+  async function openRun(id) {
+    const ticket = ++active;
+    $("empty").hidden = $("report").hidden = $("download").hidden = true;
+    try {
+      const result = await api("comparisons/" + id);
+      if (ticket !== active) return;
+      if (["running","queued"].includes(result.status)) {
+        const detail = result.kind === "sweep" ? " · " + result.progress + " / " + result.min_pairs + " pairs" : "";
+        notice(result.baseline + " → " + result.candidate + " · " + result.status + detail + "…");
+        setTimeout(() => { if (ticket === active) openRun(id); },700);
+        return;
+      }
+      if (result.status === "error") throw new Error(result.error);
+      notice(result.output ? "Saved trials in " + result.output + " · seed " + result.seed : "");
+      render(result.report);
+      await history(id);
+    } catch (error) { if (ticket === active) notice(error.message); }
+  }
+  async function initialize() {
+    try {
+      const entries = await history();
+      if ($("auth").open) $("auth").close();
+      notice("");
+      if (entries.length) await openRun(entries[0].id);
+      else $("empty").hidden = false;
+    } catch (error) { notice(error.message); }
+  }
+  $("auth").oncancel = e => e.preventDefault();
+  $("login").onsubmit = e => {
+    e.preventDefault();
+    token = $("password").value;
+    $("password").value = "";
+    initialize();
+  };
+  $("history").onchange = () => openRun($("history").value);
+  $("cancel").onclick = () => $("setup").close();
+  $("new").onclick = $("start").onclick = () => {
+    $("setup").showModal();
+    choose();
+  };
+  $("inputMode").onchange = choose;
+  $("rule").onchange = () => {
+    $("gateWarning").hidden = $("rule").value !== "regressions";
+  };
+  async function choose() {
+    const ticket = ++choice;
+    const fresh = $("inputMode").value === "fresh";
+    $("guide").textContent = fresh ?
+      "Run two built-in controllers on the same varied obstacle positions. Each trial saves two new recordings." :
+      "Select two suites with matching case names or two individual recordings.";
+    $("seedLabel").hidden = !fresh;
+    $("seed").disabled = !fresh;
+    $("limitName").textContent = fresh ? "Paired trials" : "Minimum matched cases";
+    $("min").max = fresh ? maxTrials : 10000;
+    $("min").value = fresh ? 10 : 1;
+    $("submit").textContent = fresh ? "Run trials" : "Compare recordings";
+    if (fresh) {
+      for (const id of ["left","right"]) {
+        $(id).replaceChildren(...controllers.map(name => option(name,name)));
+      }
+      $("right").selectedIndex = 1;
+      $("formMessage").textContent = "";
+      $("submit").disabled = false;
+      return;
+    }
+    $("formMessage").textContent = "Looking for recordings…";
+    $("submit").disabled = true;
+    try {
+      const items = [];
+      let offset = 0;
+      while ($("setup").open) {
+        const page = await api("recordings?limit=500&offset=" + offset);
+        if (ticket !== choice) return;
+        items.push(...page.items.filter(item => item.kind !== "test"));
+        offset += page.items.length;
+        if (!page.items.length || offset >= page.total) break;
+      }
+      items.sort((a,b) => Number(b.kind==="suite") - Number(a.kind==="suite"));
+      for (const id of ["left","right"]) {
+        $(id).replaceChildren(...items.map(item =>
+          option(item.id, item.id + (item.cases ? " · " + item.cases + " cases" : ""))));
+      }
+      if (!items.length && controllers.length) {
+        $("inputMode").value = "fresh";
+        return choose();
+      }
+      if (!items.length) throw new Error("No recordings found. Mount a folder containing your recording directories.");
+      $("right").selectedIndex = Math.min(1,items.length-1);
+      $("formMessage").textContent = "";
+      $("submit").disabled = false;
+    } catch (error) { if (ticket === choice) $("formMessage").textContent = error.message; }
+  }
+  $("options").onsubmit = async e => {
+    e.preventDefault();
+    $("submit").disabled = true;
+    try {
+      const fresh = $("inputMode").value === "fresh";
+      const count = Number($("min").value);
+      const extra = fresh ? {trials:count,seed:Number($("seed").value)} : {min_pairs:count};
+      const job = await api(fresh ? "sweeps" : "comparisons",{
+        baseline:$("left").value,candidate:$("right").value,gate:$("rule").value,...extra});
+      $("setup").close();
+      await history(job.id);
+      await openRun(job.id);
+    } catch (error) { $("formMessage").textContent = error.message; }
+    finally { $("submit").disabled = false; }
+  };
+  initialize();
+})();
+</script>
+</body>
+</html>
