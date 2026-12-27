@@ -129,6 +129,7 @@ def check_install(artifact: Path) -> None:
             ("drawer", "mujoco_drawer.py"),
             ("robosuite", "robosuite_reach.py"),
             ("gymnasium", "gymnasium_buttons.py"),
+            ("rules", "custom_rules.py"),
             ("pickplace", "robosuite_pickplace.py"),
             ("follow-up", "mujoco_follow_up.py"),
         ):
@@ -138,6 +139,7 @@ def check_install(artifact: Path) -> None:
             ).read_bytes()
         assert "PickPlace" in run(python, "-I", "robosuite_pickplace.py", "--help")
         assert "Confirm" in run(python, "-I", "gymnasium_buttons.py", "--help")
+        assert "interlock" in run(python, "-I", "custom_rules.py", "--help")
         report = work / "faultline-demo" / "report"
         result = json.loads((report / "comparison.json").read_text())
         assert result["verdict"] == "PASS" and result["counts"]["improved"] == 1
@@ -152,6 +154,9 @@ def check_install(artifact: Path) -> None:
             page = (ROOT / name).read_text(encoding="utf-8")
             example = page.split("```python\n", 1)[1].split("```", 1)[0]
             assert run(python, "-I", "-c", example) == "FAIL 1 regressed\nPASS 1 improved"
+        rules = (ROOT / "docs/rules.md").read_text(encoding="utf-8")
+        example = rules.split("```python\n", 1)[1].split("```", 1)[0]
+        assert run(python, "-I", "-c", example) == "PASS FAIL 2"
         print(f"Verified {artifact.name}", flush=True)
 
 
@@ -307,6 +312,20 @@ def check_quickstart(wheel: Path) -> None:
         )
         assert buttons.returncode == 1, buttons
         check_gymnasium(work, work / ".venv/bin" / DIST, env)
+        # Run the copied script against the installed Gymnasium extra.
+        subprocess.run(
+            [work / ".venv/bin" / DIST, "init", "--example", "rules"],
+            cwd=work,
+            env=env,
+            check=True,
+        )
+        subprocess.run(
+            [work / ".venv/bin/python", "-I", "custom_rules.py", "runs/rules"],
+            cwd=work,
+            env=env,
+            check=True,
+        )
+        assert (work / "runs/rules/index.html").is_file()
         subprocess.run(
             ["bash", "-euc", f"{activate}\n{route}\n{drawer}\npython -m pip check"],
             cwd=work,

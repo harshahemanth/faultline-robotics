@@ -12,7 +12,7 @@ import pyarrow as pa
 import pyarrow.parquet as pq
 
 from . import libero
-from .scoring import Outcome, Report, TaskReport, motion_series, score
+from .scoring import Outcome, Report, RuleCheck, RuleViolation, TaskReport, motion_series, score
 from .trace import NEIGHBOR_XYZ, EpisodeEnd, Task, load, scenario_spec
 from .upright import UprightRules, upright_rules
 
@@ -141,10 +141,10 @@ def _point(steps, values, index, *, exact=False):
 class Evidence:
     report: Report
     dt: float
-    body: str
+    body: str | None
     steps: np.ndarray
     mm: np.ndarray
-    limit_mm: float
+    limit_mm: float | None
     identity: Identity | None
     control_interval: int
     lift_mm: np.ndarray | None = None
@@ -174,6 +174,8 @@ class Evidence:
             )
         if type(step) is not int or step < 0:
             raise ValueError("step must be a nonnegative integer")
+        if not len(self.mm):
+            return []
         pick = np.flatnonzero((self.steps >= step - radius) & (self.steps <= step + radius))
         return [_point(self.steps, self.mm, i) for i in pick[: 2 * radius + 1]]
 
@@ -182,7 +184,7 @@ class Evidence:
             return None
         return {
             **asdict(event),
-            "body": body,
+            **({} if isinstance(event, RuleViolation) else {"body": body}),
             "seconds": round(event.step * self.dt, 9),
             "control": (event.step - 1) // self.control_interval if event.step else None,
         }
@@ -224,7 +226,9 @@ class Evidence:
                 item = asdict(check)
                 if "local_up" in item:
                     item["local_up"] = list(item["local_up"])
-                item["first_observed"] = self._timed_event(check.body, check.first_observed)
+                item["first_observed"] = self._timed_event(
+                    item.get("body"), check.first_observed
+                )
                 checks.append(item)
             if samples and self.poses is not None and self.complete:
                 # Bound the plot budget across all checks. Score from full-rate data.
@@ -232,8 +236,18 @@ class Evidence:
                 by_key = {
                     (item["body"], item["rule"]): (check, item)
                     for check, item in zip(report.checks, checks, strict=True)
+                    if "body" in item
                 }
-                for body in dict.fromkeys(check.body for check in report.checks):
+                for custom, reading in zip(report.checks, checks, strict=True):
+                    if isinstance(custom, RuleCheck):
+                        raw = self.poses[f"{custom.name}.reading"].to_numpy()
+                        curve = _sample_curve(
+                            self.steps, raw, budget, custom.first_observed, exact=True
+                        )
+                        if custom.rule == "predicate":
+                            curve = [[step, bool(value)] for step, value in curve]
+                        reading["curve"] = curve
+                for body in dict.fromkeys(key[0] for key in by_key):
                     columns = [
                         self.poses[f"{body}.{axis}"].to_numpy() for axis in libero.POSE_AXES
                     ]
@@ -274,7 +288,7 @@ class Evidence:
             }
             if samples and self.lift_mm is not None and len(self.lift_mm):
                 data["lift"] = _sample_curve(self.steps, self.lift_mm, samples)
-        if samples and len(self.steps):
+        if samples and len(self.mm):
             data["movement"] = _sample_curve(
                 self.steps, self.mm, samples, event, limit=self.limit_mm
             )
@@ -487,9 +501,10 @@ def inspect_episode(
     path = Path(path)
     check_files(path)
     rules = upright_rules(upright)
+    body: str | None
     if (path / "libero.json").is_file():
         if rules:
-            raise ValueError("Upright checks require a v2, v3 or v4 Task recording")
+            raise ValueError("Upright checks require a Task recording with poses")
         libero_report = libero.rescore(path)
         peak = libero_report.max_displacement
         body = libero_report.first_body or (peak.body if peak else libero.BODIES[1])
@@ -511,24 +526,29 @@ def inspect_episode(
     trace = load(path)
     scenario = trace.scenario
     report = score(trace, upright=rules)
+    limit_mm: float | None
     if isinstance(scenario, Task):
         assert isinstance(report, TaskReport)
-        first_body = report.first_body or scenario.protected[0].body
-        rule = next(limit for limit in scenario.protected if limit.body == first_body)
-        body = rule.body
-        displacement_mm = _motion(trace.samples, rule.columns[:3])
-        max_displacement = rule.max_displacement
+        if scenario.protected and not isinstance(report.first_observed, RuleViolation):
+            first_body = report.first_body or scenario.protected[0].body
+            rule = next(limit for limit in scenario.protected if limit.body == first_body)
+            body = rule.body
+            displacement_mm = _motion(trace.samples, rule.columns[:3])
+            limit_mm = rule.max_displacement * 1000
+        else:
+            # A failed predicate or joint measurement has no displacement in mm.
+            body, displacement_mm, limit_mm = None, np.empty(0), None
     else:
         body = scenario.neighbor
         displacement_mm = _motion(trace.samples, NEIGHBOR_XYZ)
-        max_displacement = scenario.max_displacement
+        limit_mm = scenario.max_displacement * 1000
     return Evidence(
         report,
         scenario.dt,
         body,
         trace.samples["step"].to_numpy(),
         displacement_mm,
-        max_displacement * 1000,
+        limit_mm,
         _trace_identity(path, trace, rules) if identify else None,
         scenario.control_interval,
         poses=trace.samples if isinstance(scenario, Task) else None,

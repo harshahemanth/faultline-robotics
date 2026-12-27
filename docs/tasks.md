@@ -6,6 +6,10 @@ step. You can use a drawer joint, a switch or your environment's own
 success predicate. Use [Scenario](integrations.md) if you want Faultline
 to check a target's position and release state for you.
 
+The development checkout also supports [custom Python checks](rules.md).
+You can record conditions and numeric limits alongside motion checks or
+use them alone on a task with no protected object.
+
 If your environment stops immediately on success, configure
 [verified early termination](integrations.md#when-success-ends-an-episode).
 Otherwise, record the entire planned horizon, including every integration

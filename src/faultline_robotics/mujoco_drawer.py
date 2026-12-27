@@ -9,6 +9,7 @@ import numpy as np
 from faultline_robotics import (
     MotionLimit,
     MujocoRecorder,
+    RuleCheck,
     Task,
     TaskReport,
     compare,
@@ -88,7 +89,8 @@ def record(model, task, lane, policy, output):
     print(f"{policy:<6}  Drawer {result.completion}  |  Protected objects {result.constraint}")
     for check in result.checks:
         if event := check.first_observed:
-            print(f"  {check.body} crossed {check.rule} at step {event.step}")
+            label = check.name if isinstance(check, RuleCheck) else check.body
+            print(f"  {label} crossed {check.rule} at step {event.step}")
     for issue in result.issues:
         print(f"  {issue}")
 

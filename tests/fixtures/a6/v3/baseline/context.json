@@ -1,0 +1,10 @@
+{
+  "schema": "faultline.context/1",
+  "engine": "MuJoCo",
+  "version": "3.17.0",
+  "platform": "Darwin-arm64",
+  "scene": "f1c3e170d1c57aaf9638248b69150e466d7965284b5a6bb793aeecaadddd6d0c",
+  "start": "c4fcd50d9f0c893c46288b57d8e62b18523145956b249b6ecd6c21718be49065",
+  "seed": 7,
+  "policy": "careful"
+}

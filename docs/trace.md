@@ -5,13 +5,75 @@ motion limits on multiple bodies. Use `Scenario` for the classic goal and
 release check. All formats use the same load, save, inspect and compare
 commands. Different formats are inconclusive when paired.
 
+## Choosing a format
+
+The reader uses only the `schema` label in `manifest.json`. It checks the
+manifest fields, scenario and Parquet schema against that contract. A
+missing, duplicate or unsupported label, incompatible fields or a mismatched
+table raises an error. There is no fallback to another version. A valid
+recording with gaps or missing measurements still goes through scoring.
+
+| Recording | Schema | Readable by 0.1.0a6 |
+| --- | --- | --- |
+| [Placement and release](#placement-format-v1) | `faultline.trace/1` | Yes |
+| [Fixed-length task](#task-format-v2) | `faultline.trace/2` | Yes |
+| [Native terminal signal](#terminal-tasks-v3) | `faultline.trace/3` | Yes |
+| [Live stop at first success](#first-success-tasks-v4) | `faultline.trace/4` | Yes |
+| [Any task with custom checks](#custom-rules-v5) | `faultline.trace/5` | No |
+
+The first four formats keep their released fields and scoring behavior.
+The [a6 recordings and expected results](../tests/fixtures/a6/) exercise
+all four. The a6 reader raises `Unsupported trace schema` for v5. Its
+`rescore --json` command exits 2 with an error on stderr and no verdict.
+
+## Custom rules v5
+
+Every [Task with custom rules](rules.md) writes `faultline.trace/5`.
+Start with the [v2 task fields](#task-format-v2). The `protected` list
+may be empty. Add `rules`, a nonempty list of definitions with unique
+names, and both stopping fields below. Writers sort rules by name.
+The manifest always includes `end`, even when its value is null.
+
+| End of measurement | `scenario.stop_on_success` | `scenario.early_success_key` | `end` |
+| --- | --- | --- | --- |
+| Fixed budget | `false` | `null` | `null` |
+| [Native termination](#terminal-tasks-v3) | `false` | Configured key | Transition evidence or `null` |
+| [First successful control](#first-success-tasks-v4) | `true` | `null` | `null` |
+
+Each mode retains its completion and hold-window rules. Include one
+nullable column named `<name>.reading` for each rule in `states.parquet`,
+alongside `step`, `completed` and any pose columns.
+
+| Definition fields | Column | Violation |
+| --- | --- | --- |
+| `name` and `version` strings, `max_value` and `unit` null | boolean | False |
+| `name`, `version` and `unit` strings, finite `max_value` | float64 | Reading greater than `max_value` |
+
+Definitions contain data only. The recorder stores the result of each
+predicate or the measured value of each numeric rule. The scorer computes
+the verdict from the recorded column at every step including zero. Missing
+and nonfinite values block a pass. Known violations survive gaps. On a tie
+the original motion checks come first, then custom rules in name order.
+Incompatible definitions prevent pairing.
+
+### Recordings from the experimental custom v4 writer
+
+An unreleased prototype wrote `scenario.rules` under `faultline.trace/4`.
+That combination is invalid. The reader rejects it without changing any
+files. Keep the originals and [record again](rules.md#run-the-example) in
+a fresh directory. For irreplaceable runs, use a separate converter that
+validates the prototype contract, writes a new v5 bundle and checks its
+readings and outcomes against the prototype. Changing the label alone
+leaves required fields missing. No automatic conversion runs on load.
+
 ## First-success tasks v4
 
 Use `Task(stop_on_success=True, ...)` for a caller-owned live simulator
-where reaching a goal ends the main measurement. This writes
-`faultline.trace/4`. The manifest retains the maximum `steps` and
-contains `stop_on_success: true` in the scenario. Terminal metadata is
-forbidden. The v2 columns and physics clock stay the same.
+where reaching a goal ends the main measurement. With no custom rules,
+this writes the original `faultline.trace/4` from 0.1.0a6. The manifest
+retains the maximum `steps` and contains `stop_on_success: true` in the
+scenario. Omit `rules`, `early_success_key` and `end` entirely.
+The v2 columns and physics clock stay the same.
 
 The first qualifying control boundary ends the primary trace. The scorer
 recomputes this boundary from the samples. At each positive multiple of
@@ -47,7 +109,8 @@ follow-up. Missing or inconsistent observations cannot pass. Use the
 ## Terminal tasks v3
 
 [Explicit early success](integrations.md#when-success-ends-an-episode) opts
-a `Task` into `faultline.trace/3`. Normal fixed-length tasks keep v2.
+a `Task` without custom rules into `faultline.trace/3`. Fixed-length
+tasks without custom rules keep v2.
 The table columns stay the same. The manifest preserves the original
 maximum `steps`, adds `early_success_key` to `scenario` and stores `end`
 separately. Earlier readers reject this format.
@@ -126,7 +189,7 @@ Rescoring leaves the saved manifest unchanged. The comparison includes the
 `tilt_rad` rule, normalized `local_up` vector and limit. These rules
 contribute to the scene identity along with the original task. A
 different original task still blocks pairing. This option requires
-v2, v3 or v4 Task recordings with each named body present.
+Task recordings with each named body present.
 
 ## Placement format v1
 

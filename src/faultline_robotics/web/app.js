@@ -32,7 +32,24 @@
     rotation_rad: {title:"Rotation", ...angular},
     tilt_rad: {title:"Tilt", ...angular}
   };
+  const checkName = check => check.name ?? check.body;
+  const checkTitle = check => check.rule === "predicate" ? "Condition" :
+    check.rule === "maximum" ? "Maximum" : motionMetrics[check.rule].title;
   function metricFor(check, before) {
+    if (check.rule === "predicate") {
+      return {title:"Condition", scale:1, predicate:true, unit:"state", units:"pass or fail",
+        format:value => value == null ? "—" : value ? "Pass" : "Fail"};
+    }
+    if (check.rule === "maximum") {
+      const unit = check.unit;
+      const crossings = [check.value,check.first_observed?.value,before?.first_observed?.value]
+        .filter(value => value > check.limit);
+      let digits = 4;
+      while (digits < 17 && crossings.some(value =>
+        value.toPrecision(digits) === check.limit.toPrecision(digits))) digits++;
+      return {title:"Maximum", scale:1, unit, units:unit, measured:true,
+        format:value => value == null ? "—" : Number(value.toPrecision(digits)) + " " + unit};
+    }
     const metric = motionMetrics[check.rule];
     if (check.rule !== "tilt_rad") return metric;
     const limit = check.limit;
@@ -225,29 +242,38 @@
         " (step " + result.first_loss_step + ") and " +
         (result.at_end ? "recovered by the last check." : "was still incomplete at the last check."));
     }
-    if (row.motion_changes?.length) {
+    const changeset = row.constraint_changes ?? row.motion_changes;
+    if (changeset?.length) {
       for (const [change, verb] of [["regressed","New violation"],["improved","Fixed"]]) {
-        const changes = row.motion_changes.filter(item => item.change === change);
+        const changes = changeset.filter(item => item.change === change);
         const grouped = new Map();
         for (const item of changes) {
-          if (!grouped.has(item.body)) grouped.set(item.body,[]);
-          grouped.get(item.body).push(motionMetrics[item.rule].title.toLowerCase());
+          const name = checkName(item);
+          if (!grouped.has(name)) grouped.set(name,[]);
+          grouped.get(name).push(checkTitle(item).toLowerCase());
         }
-        const affected = Array.from(grouped, ([body, rules]) => body + " (" + rules.join(" and ") + ")");
-        if (affected.length) messages.push(verb + " · " + affected.join(", ") + ".");
+        const affected = Array.from(grouped, ([name, rules]) =>
+          rules.length === 1 && ["condition","maximum"].includes(rules[0]) ?
+          name : name + " (" + rules.join(" and ") + ")");
+        const heading = change === "regressed" && changes.length > 1 ? "New violations" : verb;
+        if (affected.length) messages.push(heading + " · " + affected.join(", ") + ".");
       }
       return messages.join(" ");
     }
     const event = b.first_observed || a.first_observed;
     if (event) {
       const who = b.first_observed ? "candidate" : "baseline";
+      if (event.name) {
+        messages.push("The " + who + " failed " + event.name + " at step " + event.step + ".");
+        return messages.join(" ");
+      }
       const {title, scale, format, unit} = metricFor(event);
       const limit = format(scale * event.limit);
       const value = unit === "rad" ? " (" + format(event.value) + ")" : "";
       messages.push("The " + who + " exceeded the " + limit + " " + title.toLowerCase() + " limit for " +
         event.body + " at step " + event.step + value + ".");
     } else {
-      messages.push("Both stayed within the movement limits.");
+      messages.push("Both passed all constraints.");
     }
     return messages.join(" ");
   }
@@ -258,7 +284,7 @@
     const row = selected;
     $("change").hidden = !row;
     $("case").textContent = row?.case === "episode" && report.total === 1 ?
-      "Task and motion checks" : row?.case || "No matching cases";
+      "Task and constraint checks" : row?.case || "No matching cases";
     if (!row) {
       box.append(el("p", "sub", "Clear the search or choose another filter."));
       return;
@@ -280,6 +306,14 @@
       }
       box.append(el("p", "problem", notes.join(" · ")));
       if (!a || !b) return;
+      if ([a,b].some(run => run.checks?.some(check => check.name))) {
+        for (const [label, run] of [["Baseline",a],["Candidate",b]]) {
+          const failure = run.first_observed;
+          if (failure) box.append(el("p","description",label + " · " + checkName(failure) +
+            " failed at step " + failure.step + "."));
+        }
+        return;
+      }
     } else {
       box.append(el("p", "description", describe(row)));
     }
@@ -393,10 +427,10 @@
 
   function showChecks(box, row) {
     const {baseline:a, candidate:b} = row;
-    const key = check => JSON.stringify([check.body, check.rule]);
+    const key = check => JSON.stringify([checkName(check), check.rule]);
     const previous = new Map(a.checks.map(check => [key(check), check]));
-    const changes = new Map((row.motion_changes || []).map(item => [key(item), item.change]));
-    const event = row.first_new_motion || b.first_observed || a.first_observed;
+    const changes = new Map((row.constraint_changes || row.motion_changes || []).map(item => [key(item), item.change]));
+    const event = row.first_new_constraint || row.first_new_motion || b.first_observed || a.first_observed;
     const rank = check => changes.get(key(check)) === "regressed" ? 0 :
       check.outcome === "FAIL" ? 1 : changes.get(key(check)) === "improved" ? 2 : 3;
     const checks = b.checks.slice().sort((x,y) => rank(x) - rank(y) ||
@@ -435,11 +469,11 @@
       const before = previous.get(key(check));
       const metric = metricFor(check,before);
       const {scale, format} = metric;
-      title.textContent = check.body + " · " + metric.title;
+      title.textContent = checkName(check) + " · " + metric.title;
       const first = check.first_observed || before.first_observed;
       const who = check.first_observed ? "Candidate" : "Baseline";
       reading.textContent = "Limit " + format(scale * check.limit) + (!first ? " · Both within limit" :
-        first.step === 0 ? " · " + who + " exceeded the limit at step 0 (initial pose)" :
+        first.step === 0 ? " · " + who + " exceeded the limit at step 0 (initial state)" :
         " · " + who + " crossed at step " + first.step + " (" +
         time(first.step * (check.first_observed ? b : a).dt) + ")");
       const failed = check.first_observed ? check : before;
@@ -449,6 +483,13 @@
           " · " + failed.samples_above_limit + " samples above the limit" +
           (failed.above_limit_at_end ? " · Above at the end" : " · Back within the limit at the end");
       }
+      if (metric.predicate) {
+        reading.textContent = "Required at every step" + (!first ? " · Both passed" :
+          " · " + who + " failed at step " + first.step + " (" +
+          time(first.step * (check.first_observed ? b : a).dt) + ")");
+      }
+      if (metric.measured && first) reading.textContent += " · Measured " + format(first.value);
+      if (check.name) reading.textContent += " · Rule version " + check.version;
       if (check.rule === "tilt_rad" && check.local_up) {
         if (first) reading.textContent += " · Measured " + format(first.value);
         const axis = check.local_up.map(v => Number(v.toPrecision(4))).join(", ");
@@ -473,21 +514,24 @@
       const button = el("button");
       const {title, scale, format} = metricFor(check,before);
       const label = title.toLowerCase();
-      button.append(el("strong","",check.body),el("span","sub",label));
-      button.setAttribute("aria-label","Plot " + check.body + " " + label);
+      button.append(el("strong","",checkName(check)),el("span","sub",label));
+      button.setAttribute("aria-label","Plot " + checkName(check) + " " + label);
       button.onclick = () => select(check);
       buttons.set(key(check),button);
       name.append(button);
       line.append(name);
       for (const item of [before,check]) {
         const cell = el("td",tag(item.outcome));
-        cell.append(el("span","",format(item.peak == null ? null : scale * item.peak)),
+        const value = item.rule === "predicate" ?
+          item.failed_samples + (item.failed_samples === 1 ? " failed step" : " failed steps") :
+          format(item.peak == null ? null : scale * item.peak);
+        cell.append(el("span","",value),
           el("small","",item.outcome === "PASS" ? "Pass" : "Fail"));
         line.append(cell);
       }
       table.append(line);
     }
-    table.createCaption().textContent = "Peak readings · Select a check to plot it";
+    table.createCaption().textContent = "Select a check to plot its readings";
     select(checks.find(check => key(check) === selectedRule.get(row)) || checks[0]);
   }
 
@@ -497,11 +541,19 @@
     const end = Math.max((a.samples - 1) * a.dt, (b.samples - 1) * b.dt, b.dt);
     const limit = b.limit ?? b.limit_mm;
     const {title, format, unit, units} = metric;
-    const max = (taskView ? Math.max(a.task.peak_rise_mm,b.task.peak_rise_mm,1) :
-      Math.max(limit, a.peak ?? a.peak_mm, b.peak ?? b.peak_mm, title === "Tilt" ? 0 : .001)) * 1.16;
     const curve = run => taskView ? run.lift : run.movement;
+    const low = run => curve(run).reduce((v, point) => Math.min(v, point[1]), 0);
+    const minimum = metric.measured ? Math.min(limit, low(a), low(b)) : 0;
+    const maximum = metric.predicate ? 1 : taskView ? Math.max(a.task.peak_rise_mm,b.task.peak_rise_mm,1) :
+      Math.max(limit, a.peak ?? a.peak_mm, b.peak ?? b.peak_mm,
+        title === "Tilt" || metric.measured ? 0 : .001);
+    // Normalize before adding plot padding. Numeric rules may use signed readings.
+    const span = Math.max(Math.abs(minimum), maximum) || 1;
+    const min = minimum / span * 1.1;
+    const max = metric.predicate || (maximum === 0 && minimum === 0) ? 1 : maximum / span * 1.16;
     const x = t => 49 + (width - 70) * t / end;
-    const y = m => height - 29 - (height - 46) * m / max;
+    const yNorm = v => height - 29 - (height - 46) * (v-min) / (max-min);
+    const y = m => yNorm(m / span);
     const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
     function add(type, attrs, text) {
       const node = document.createElementNS(svg.namespaceURI, type);
@@ -513,15 +565,18 @@
     svg.setAttribute("viewBox", "0 0 " + width + " " + height);
     svg.setAttribute("class","chart");
     svg.setAttribute("role","img");
-    svg.setAttribute("aria-label",taskView ? "Lift above the starting height in millimeters over time in seconds." :
+    svg.setAttribute("aria-label",metric.predicate ? "Predicate pass and fail samples over time in seconds." :
+      taskView ? "Lift above the starting height in millimeters over time in seconds." :
       title + " in " + units +
       " over time in seconds. The limit is " + format(limit) + ".");
     const text = (tx, ty, s, anchor, color) => add("text", {x:tx, y:ty, fill:color || "currentColor", "text-anchor":anchor || "middle"},s);
     const line = (x1,y1,x2,y2,stroke,dash="none") => add("line",{x1,y1,x2,y2,stroke,"stroke-dasharray":dash});
-    for (let i=0; i<=4; i++) {
-      const v = max * i / 4;
-      line(x(0),y(v),x(end),y(v),"#30383e");
-      text(x(0)-9,y(v)+4,String(+v.toPrecision(3)),"end");
+    const intervals = metric.predicate ? 1 : 4;
+    for (let i=0; i<=intervals; i++) {
+      const v = min + (max-min) * i / intervals;
+      line(x(0),yNorm(v),x(end),yNorm(v),"#30383e");
+      if (Number.isFinite(v * span))
+        text(x(0)-9,yNorm(v)+4,metric.predicate ? format(v) : String(+(v*span).toPrecision(3)),"end");
     }
     const ticks = width < 440 ? 3 : 6;
     for (let i=0; i<=ticks; i++) {
@@ -529,14 +584,20 @@
       text(x(t),height-7, +t.toPrecision(3) + "s");
     }
     const event = b.first_observed || a.first_observed;
-    if (!taskView) {
+    if (!taskView && !metric.predicate) {
       line(x(0),y(limit),x(end),y(limit),"#dbad63","5 4");
-      const threshold = title === "Tilt" ? format(limit) : +limit.toPrecision(4)+" " + unit;
+      const threshold = title === "Tilt" || metric.measured ? format(limit) : +limit.toPrecision(4)+" " + unit;
       const right = event && event.seconds < end / 2;
-      text(right ? x(end)-5 : x(0)+5,y(limit)-7,threshold + " limit",
+      text(right ? x(end)-5 : x(0)+5,y(limit)-7,threshold.length > 24 ? "Limit" : threshold + " limit",
         right ? "end" : "start","#efc47a");
     }
     for (const [run,color] of [[a, "#90baff"], [b, "#ff8155"]]) {
+      if (metric.predicate) {
+        for (const [s,m] of curve(run)) {
+          add("circle",{cx:x(s * run.dt),cy:y(m),r:run === a ? 3.5 : 2,fill:color});
+        }
+        continue;
+      }
       const points = curve(run).map(([s,m]) => x(s * run.dt)+","+y(m)).join(" ");
       add("polyline",{points,stroke:color,"stroke-width":2.3,fill:"none","stroke-linejoin":"round"});
     }
@@ -544,10 +605,10 @@
       const color = b.first_observed ? "#ff8155" : "#90baff";
       const run = b.first_observed ? b : a;
       const location = run.movement.find(([s]) => s === event.step);
-      line(x(event.seconds),y(0),x(event.seconds),y(max),color,"3 4");
+      line(x(event.seconds),yNorm(min),x(event.seconds),yNorm(max),color,"3 4");
       if (location) add("circle",{cx:x(event.seconds),cy:y(location[1]),r:4,stroke:"#15191d","stroke-width":2,fill:color});
     }
-    const pointer = line(0,y(0),0,y(max),"#d7dfeb");
+    const pointer = line(0,yNorm(min),0,yNorm(max),"#d7dfeb");
     pointer.setAttribute("visibility","hidden");
     const caption = "Hover for sampled readings · " + unit;
     const cursor = el("div","cursor",caption);

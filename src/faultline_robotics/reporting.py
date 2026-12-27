@@ -23,6 +23,15 @@ def crossing_values(value: float, limit: float) -> tuple[str, str]:
     return str(value), str(limit)
 
 
+def rule_evidence(event):
+    label = f"{event['name']} (version {event['version']})"
+    if event["rule"] == "predicate":
+        return f"{label} returned false"
+    value, limit = crossing_values(event["value"], event["limit"])
+    unit = event["unit"]
+    return f"{label} measured {value} {unit} > {limit} {unit}"
+
+
 def _evidence(row):
     if row.get("problem"):
         return row["problem"]
@@ -45,11 +54,14 @@ def _evidence(row):
             )
         return "Task did not finish successfully"
     if (
-        event := row.get("first_new_motion")
+        event := row.get("first_new_constraint")
+        or row.get("first_new_motion")
         or after["first_observed"]
         or row["baseline"]["first_observed"]
     ):
         side = "Candidate" if after["first_observed"] else "Baseline"
+        if "name" in event:
+            return f"{side} {rule_evidence(event)} at {event['seconds']:.4f} s (step {event['step']})"
         if event["rule"] == "displacement_m":
             metric = f"{1000 * event['value']:.3f} mm > {1000 * event['limit']:.3f} mm"
         elif event["rule"] == "tilt_rad":
@@ -96,8 +108,8 @@ def _detail(row):
             details.append("Same assigned reset, different recorded start")
     for change, label in (("regressed", "New failure"), ("improved", "Cleared")):
         changed = [
-            f"{item['body']} {item['rule'].split('_')[0]}"
-            for item in row.get("motion_changes", [])
+            item["name"] if "name" in item else f"{item['body']} {item['rule'].split('_')[0]}"
+            for item in row.get("constraint_changes", row.get("motion_changes", []))
             if item["change"] == change
         ]
         if changed:
@@ -229,7 +241,7 @@ def add_gate(parser):
         choices=("all", "regressions"),
         default="all",
         help="all (default) blocks every candidate failure. regressions blocks only "
-        "PASS to FAIL on completion or a motion check. Task and LIBERO check each "
+        "PASS to FAIL on completion or a constraint. Task and LIBERO check each "
         "body and rule. A larger movement can pass if the same check already failed.",
     )
 
@@ -240,7 +252,7 @@ def add_upright(parser):
         action="append",
         nargs=2,
         metavar=("BODY", "MAX_TILT_RAD"),
-        help="For a v2, v3 or v4 Task, replace this body's full rotation check with a tilt limit "
+        help="For a Task with poses, replace this body's full rotation check with a tilt limit "
         "in radians between local +Z and world +Z. Repeat for more bodies.",
     )
 

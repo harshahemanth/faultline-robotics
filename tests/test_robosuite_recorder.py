@@ -11,6 +11,7 @@ from faultline_robotics import (
     MotionLimit,
     MujocoRecorder,
     RobosuiteRecorder,
+    Rule,
     Scenario,
     Task,
     compare,
@@ -105,6 +106,29 @@ def start(env, *, task=TASK, callback=completed, settled=True):
     return RobosuiteRecorder(
         env, task, completed=callback, policy_id="test", seed=3, settled=settled
     )
+
+
+def test_rule_observes_substep_velocity_even_when_the_action_ends_at_rest(tmp_path):
+    env = Env()
+    task = replace(TASK, protected=(), rules=(Rule("speed", "v1", 0.5, "m/s"),))
+    recorder = RobosuiteRecorder(
+        env,
+        task,
+        completed=completed,
+        readings={"speed": lambda data: abs(data.qvel[0])},
+        policy_id="scripted",
+        seed=3,
+        settled=True,
+    )
+    spike = np.zeros(25)
+    spike[6] = -0.6
+    recorder.step(spike)
+    recorder.step(np.zeros(25))
+    report = recorder.save(tmp_path / "velocity")
+    assert report.completion == "PASS" and report.constraint == "FAIL"
+    assert report.first_observed.step == 7
+    assert report.checks[0].last == 0
+    assert report.checks[0].peak == pytest.approx(0.6)
 
 
 def direct(actions, output, lite_physics):

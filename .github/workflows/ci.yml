@@ -137,6 +137,11 @@ jobs:
       - name: Run the test suite
         if: ${{ !matrix.quality }}
         run: python -m pytest -q
+      - name: Fetch the released a6 reader for trace compatibility tests
+        if: matrix.quality
+        run: |
+          python -m pip download --only-binary=:all: --no-deps --dest "$RUNNER_TEMP" faultline-robotics==0.1.0a6
+          echo "FAULTLINE_A6_WHEEL=$RUNNER_TEMP/faultline_robotics-0.1.0a6-py3-none-any.whl" >> "$GITHUB_ENV"
       - name: Test with branch and subprocess coverage
         if: matrix.quality
         run: |

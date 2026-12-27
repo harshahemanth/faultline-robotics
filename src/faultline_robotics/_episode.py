@@ -10,7 +10,7 @@ import numpy as np
 
 from .integration import MujocoRecorder, SimulationInputs
 from .scoring import Report
-from .trace import EpisodeEnd, Scenario, Task
+from .trace import EpisodeEnd, Reading, Scenario, Task
 
 if TYPE_CHECKING:
     import mujoco as mj
@@ -41,6 +41,7 @@ class PhysicsEpisode:
         scenario: Task | Scenario,
         *,
         completed: Callable[[mj.MjData], bool | np.bool_ | None] | None,
+        readings: Mapping[str, Callable[[mj.MjData], Reading]] | None,
         released: Callable[[mj.MjData], bool | None] | None,
         policy_id: str,
         seed: int,
@@ -72,6 +73,7 @@ class PhysicsEpisode:
             self._shadow,
             scenario,
             completed=completed,
+            readings=readings,
             released=released,
             policy_id=policy_id,
             seed=seed,

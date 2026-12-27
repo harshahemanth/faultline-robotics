@@ -182,6 +182,14 @@ failure happened earlier. Each side retains its own `first_observed` and
 The headline counts classify whole
 cases, so one case with a fix and a regression counts once as regressed.
 
+For [v5 recordings](trace.md#custom-rules-v5) the corresponding fields
+are `constraint_changes` and `first_new_constraint`. They include motion
+checks and [custom rules](rules.md) in one comparison. Custom checks use
+`name` and `version`. Each includes `failed_samples` and the first failed
+reading. A measured maximum also includes a peak and unit. A predicate
+has no numeric limit. The gate checks each rule independently. Changing
+a rule version, limit or unit makes the pair inconclusive.
+
 **Version note.** Version `0.1.0a1` combines all LIBERO motion into one
 check and passes the last row under `--gate regressions`. Starting in
 `0.1.0a2`, Faultline compares individual LIBERO rules. Classic `faultline.trace/1`

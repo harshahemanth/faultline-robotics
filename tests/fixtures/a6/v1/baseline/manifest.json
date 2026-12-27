@@ -1,0 +1,21 @@
+{
+  "schema": "faultline.trace/1",
+  "source": "mujoco/adapter",
+  "settled": true,
+  "scenario": {
+    "steps": 1001,
+    "goal": [
+      0.15,
+      0,
+      0
+    ],
+    "dt": 0.002,
+    "control_interval": 10,
+    "hold_steps": 50,
+    "goal_radius": 0.005,
+    "max_displacement": 0.01,
+    "max_rotation": 0.2,
+    "target": "carrier",
+    "neighbor": "parcel"
+  }
+}

@@ -27,7 +27,7 @@ inputs:
     default: ""
   upright:
     description: >-
-      For v2, v3 or v4 Task recordings, replace rotation with tilt from local +Z to
+      For Tasks with recorded poses, replace rotation with tilt from local +Z to
       world +Z. Enter one body name and limit in radians per line, e.g. bottle 0.2
     default: ""
   clip:

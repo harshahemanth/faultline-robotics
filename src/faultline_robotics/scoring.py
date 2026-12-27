@@ -1,11 +1,12 @@
-"""Evaluate completion and neighbor motion independently of the policy."""
+"""Evaluate completion and per-step constraints independently of the policy."""
 
+from collections.abc import Sequence
 from dataclasses import dataclass
 from enum import StrEnum
 
 import numpy as np
 
-from .trace import NEIGHBOR_WXYZ, NEIGHBOR_XYZ, TARGET_XYZ, MotionLimit, Task, Trace
+from .trace import NEIGHBOR_WXYZ, NEIGHBOR_XYZ, TARGET_XYZ, MotionLimit, Rule, Task, Trace
 from .upright import Axis, Upright, UprightRules, tilt_series, upright_rules
 
 
@@ -21,6 +22,34 @@ class Violation:
     step: int
     value: float
     limit: float
+
+
+@dataclass(frozen=True)
+class RuleViolation:
+    rule: str
+    step: int
+    name: str
+    version: str
+    value: bool | float
+    limit: float | None
+    unit: str | None
+
+
+@dataclass(frozen=True)
+class RuleCheck:
+    """Per-step predicate or measured maximum. Booleans have no physical peak."""
+
+    name: str
+    version: str
+    rule: str
+    limit: float | None
+    unit: str | None
+    outcome: Outcome
+    first_observed: RuleViolation | None
+    failed_samples: int
+    peak: float | None
+    peak_step: int | None
+    last: bool | float | None
 
 
 @dataclass(frozen=True)
@@ -47,7 +76,7 @@ class Report:
     completion: Outcome
     constraint: Outcome
     issues: tuple[str, ...]
-    first_observed: Violation | None = None
+    first_observed: Violation | RuleViolation | None = None
 
     @property
     def verdict(self) -> Outcome:
@@ -62,7 +91,7 @@ class Report:
 @dataclass(frozen=True)
 class TaskReport(Report):
     first_body: str | None = None
-    checks: tuple[MotionCheck, ...] = ()
+    checks: tuple[MotionCheck | RuleCheck, ...] = ()
     completion_failed_step: int | None = None
 
 
@@ -92,13 +121,60 @@ def _first_success(trace: Trace, task: Task, steps: np.ndarray) -> tuple[int | N
     )
 
 
+def rule_check(
+    steps: np.ndarray, readings: np.ndarray, definition: Rule, *, complete: bool
+) -> tuple[RuleCheck, list[str]]:
+    """Use only recorded readings. Missing evidence cannot erase a known failure."""
+    predicate = definition.max_value is None
+    kind = "predicate" if predicate else "maximum"
+    finite = np.isfinite(readings)
+    issues = [] if finite.all() else [f"{definition.name}: missing or invalid rule reading"]
+    failed = np.flatnonzero(
+        finite & ((readings == 0) if predicate else (readings > definition.max_value))
+    )
+    valid = np.flatnonzero(finite)
+    peak = valid[readings[valid].argmax()] if len(valid) and not predicate else None
+    event = None
+    outcome = Outcome.INSUFFICIENT_DATA
+    if len(failed):
+        first = failed[0]
+        event = RuleViolation(
+            kind,
+            int(steps[first]),
+            definition.name,
+            definition.version,
+            False if predicate else float(readings[first]),
+            definition.max_value,
+            definition.unit,
+        )
+        outcome = Outcome.FAIL
+    elif complete and not issues and len(readings):
+        outcome = Outcome.PASS
+    last: float | bool | None = None
+    if len(readings) and finite[-1]:
+        last = bool(readings[-1]) if predicate else float(readings[-1])
+    return RuleCheck(
+        definition.name,
+        definition.version,
+        kind,
+        definition.max_value,
+        definition.unit,
+        outcome,
+        event,
+        len(failed),
+        float(readings[peak]) if peak is not None else None,
+        int(steps[peak]) if peak is not None else None,
+        last,
+    ), issues
+
+
 def score(trace: Trace, *, upright: UprightRules = ()) -> Report:
     """Score a trace, optionally replacing selected Task rotation limits with tilt."""
     scenario = trace.scenario
     overrides = {rule.body: rule for rule in upright_rules(upright)}
     if overrides:
         if not isinstance(scenario, Task):
-            raise ValueError("Upright checks require a v2, v3 or v4 Task recording")
+            raise ValueError("Upright checks require a Task recording with poses")
         unknown_bodies = overrides.keys() - {limit.body for limit in scenario.protected}
         if unknown_bodies:
             raise ValueError(f"Unknown protected body for upright check: {min(unknown_bodies)}")
@@ -178,7 +254,7 @@ def score(trace: Trace, *, upright: UprightRules = ()) -> Report:
             completion = Outcome.FAIL
         elif complete and not missing_signal:
             completion = Outcome.PASS
-        checks: list[MotionCheck] = []
+        checks: list[MotionCheck | RuleCheck] = []
         for limit in scenario.protected:
             cols = limit.columns
             results, problems = motion_checks(
@@ -191,6 +267,11 @@ def score(trace: Trace, *, upright: UprightRules = ()) -> Report:
             )
             issues.extend(f"{limit.body}: {problem}" for problem in problems)
             checks.extend(results)
+        for definition in scenario.rules:
+            readings = np.asarray(samples[definition.column].to_numpy(), dtype=float)
+            custom, problems = rule_check(steps, readings, definition, complete=complete)
+            checks.append(custom)
+            issues.extend(problems)
         body, event = earliest_violation(checks)
         constraint = unknown
         if event:
@@ -323,7 +404,13 @@ def motion_checks(
     return checks, issues
 
 
-def earliest_violation(checks: list[MotionCheck]) -> tuple[str | None, Violation | None]:
-    """Stable body order, then displacement before rotation on a same-step tie."""
-    failures = ((check.body, check.first_observed) for check in checks if check.first_observed)
+def earliest_violation(
+    checks: Sequence[MotionCheck | RuleCheck],
+) -> tuple[str | None, Violation | RuleViolation | None]:
+    """Same-step ties follow sorted bodies and motion channels, then sorted rule names."""
+    failures = (
+        (check.body if isinstance(check, MotionCheck) else None, check.first_observed)
+        for check in checks
+        if check.first_observed
+    )
     return min(failures, key=lambda failure: failure[1].step, default=(None, None))

@@ -97,6 +97,11 @@ print(fix["verdict"], fix["counts"]["improved"], "improved")  # PASS 1 improved
 
 ## Test your own policy
 
+**Custom checks in the development checkout.** [Define a condition or a measured limit](docs/rules.md)
+for every physics step. The example tests a button interlock and a speed
+limit without tracking a separate object. This feature requires a source
+install from this branch.
+
 ### Gymnasium with MuJoCo
 
 One `env.step()` can advance the simulator ten times. The

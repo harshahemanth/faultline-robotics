@@ -13,11 +13,12 @@ from .integration import (
 )
 from .reporting import save_report
 from .robosuite_recorder import RobosuiteRecorder
-from .scoring import MotionCheck, Outcome, Report, TaskReport, score
+from .scoring import MotionCheck, Outcome, Report, RuleCheck, RuleViolation, TaskReport, score
 from .trace import (
     EpisodeEnd,
     MotionLimit,
     Recorder,
+    Rule,
     Scenario,
     Task,
     TaskRecorder,
@@ -41,6 +42,9 @@ __all__ = [
     "Recorder",
     "Report",
     "RobosuiteRecorder",
+    "Rule",
+    "RuleCheck",
+    "RuleViolation",
     "Scenario",
     "SimulationInputs",
     "Task",

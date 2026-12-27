@@ -6,7 +6,8 @@ state. You supply the task definition, observations and action semantics.
 The policy itself can use vision, language or other signals.
 
 For a drawer, a custom success signal or more than one protected object,
-use the [multi-object recording guide](tasks.md). The route example
+use the [multi-object recording guide](tasks.md). For a condition
+or a measured limit, see [custom checks](rules.md). The route example
 below uses the original placement and release check. If your environment
 holds an action over several physics steps, choose the recorder for its loop.
 

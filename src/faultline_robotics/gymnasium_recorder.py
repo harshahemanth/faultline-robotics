@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from collections.abc import Callable
+from collections.abc import Callable, Mapping
 from importlib import import_module
 from typing import TYPE_CHECKING, Any
 
@@ -10,7 +10,7 @@ import numpy as np
 
 from ._episode import PhysicsEpisode, flag
 from .integration import SimulationInputs
-from .trace import Scenario, Task
+from .trace import Reading, Scenario, Task
 
 if TYPE_CHECKING:
     import mujoco as mj
@@ -29,6 +29,7 @@ class GymnasiumRecorder(PhysicsEpisode):
         scenario: Task | Scenario,
         *,
         completed: Callable[[mj.MjData], bool | np.bool_ | None] | None = None,
+        readings: Mapping[str, Callable[[mj.MjData], Reading]] | None = None,
         released: Callable[[mj.MjData], bool | None] | None = None,
         policy_id: str,
         seed: int,
@@ -61,6 +62,7 @@ class GymnasiumRecorder(PhysicsEpisode):
             self._base.data,
             scenario,
             completed=completed,
+            readings=readings,
             released=released,
             policy_id=policy_id,
             seed=seed,

@@ -14,6 +14,7 @@ SCHEMA = "faultline.trace/1"
 TASK_SCHEMA = "faultline.trace/2"
 TERMINAL_SCHEMA = "faultline.trace/3"
 FIRST_SUCCESS_SCHEMA = "faultline.trace/4"
+RULE_SCHEMA = "faultline.trace/5"
 TARGET_XYZ = ("target_x", "target_y", "target_z")
 NEIGHBOR_XYZ = ("neighbor_x", "neighbor_y", "neighbor_z")
 NEIGHBOR_WXYZ = ("neighbor_qw", "neighbor_qx", "neighbor_qy", "neighbor_qz")
@@ -28,6 +29,7 @@ TABLE = pa.schema(
 COLUMNS = TABLE.names
 Coordinates = Sequence[float | None] | np.ndarray | None
 Pose = tuple[Coordinates, Coordinates]
+Reading = bool | np.bool_ | int | float | np.integer | np.floating | None
 
 
 def _name(value: str) -> None:
@@ -63,18 +65,81 @@ class MotionLimit:
         return tuple(f"{self.body}.{axis}" for axis in ("x", "y", "z", "qw", "qx", "qy", "qz"))
 
 
+def _rule_number(value: Reading, name: str) -> float:
+    """Converting a measurement or its limit must not hide a crossing."""
+    if isinstance(value, bool | np.bool_) or not isinstance(
+        value, int | float | np.integer | np.floating
+    ):
+        raise ValueError(f"{name} expects a numeric value")
+    # NumPy can promote an integer to float during an equality comparison.
+    if isinstance(value, np.integer):
+        value = int(value)
+    try:
+        number = float(value)
+    except OverflowError as error:
+        raise ValueError(f"{name} is outside the float64 range") from error
+    if math.isfinite(number) and value != number:
+        raise ValueError(f"{name} cannot be represented exactly as float64")
+    return number
+
+
+@dataclass(frozen=True)
+class Rule:
+    """A named, versioned predicate or an inclusive upper limit in declared units.
+
+    Only the definition and per-step readings travel with the recording.
+    A producer evaluates its own trusted Python code when capturing samples.
+    """
+
+    name: str
+    version: str
+    max_value: float | None = None
+    unit: str | None = None
+
+    def __post_init__(self) -> None:
+        _name(self.name)
+        _name(self.version)
+        if self.max_value is None:
+            if self.unit is not None:
+                raise ValueError("A predicate accepts boolean readings and has no unit")
+        else:
+            limit = _rule_number(self.max_value, self.name)
+            if not math.isfinite(limit):
+                raise ValueError("Expected a finite maximum")
+            if self.unit is None:
+                raise ValueError("Specify the unit of the maximum and its readings")
+            _name(self.unit)
+            object.__setattr__(self, "max_value", limit)
+
+    @property
+    def column(self) -> str:
+        # This suffix is distinct from all seven named pose columns.
+        return f"{self.name}.reading"
+
+    def sample(self, value: Reading) -> bool | float | None:
+        if value is None:
+            return None
+        if self.max_value is None:
+            if not isinstance(value, bool | np.bool_):
+                raise ValueError(f"{self.name} expects a boolean or None")
+            return bool(value)
+        number = _rule_number(value, self.name)
+        return number if math.isfinite(number) else None
+
+
 @dataclass(frozen=True)
 class Task:
-    """A named simulator success signal and independent limits on protected bodies."""
+    """A named simulator success signal and independent per-step constraints."""
 
     steps: int
     completion_id: str
-    protected: tuple[MotionLimit, ...]
+    protected: tuple[MotionLimit, ...] = ()
     dt: float = 0.002
     control_interval: int = 20
     hold_steps: int = 1
     early_success_key: str | None = None
     stop_on_success: bool = False
+    rules: tuple[Rule, ...] = ()
 
     def __post_init__(self) -> None:
         _name(self.completion_id)
@@ -97,12 +162,19 @@ class Task:
         if type(self.dt) not in (int, float) or not math.isfinite(self.dt) or self.dt <= 0:
             raise ValueError("Expected a positive finite timestep")
         object.__setattr__(self, "dt", float(self.dt))
-        if (
-            not isinstance(self.protected, tuple | list)
-            or not self.protected
-            or not all(isinstance(rule, MotionLimit) for rule in self.protected)
+        if not isinstance(self.rules, tuple | list) or not all(
+            isinstance(rule, Rule) for rule in self.rules
         ):
-            raise ValueError("Provide at least one MotionLimit in protected")
+            raise ValueError("Provide Rule definitions in rules")
+        if len({rule.name for rule in self.rules}) != len(self.rules):
+            raise ValueError("Each custom rule must have a unique name")
+        object.__setattr__(self, "rules", tuple(sorted(self.rules, key=lambda rule: rule.name)))
+        if not isinstance(self.protected, tuple | list) or not all(
+            isinstance(rule, MotionLimit) for rule in self.protected
+        ):
+            raise ValueError("Provide MotionLimit definitions in protected")
+        if not self.protected and not self.rules:
+            raise ValueError("Provide at least one MotionLimit in protected or a custom Rule")
         if len({rule.body for rule in self.protected}) != len(self.protected):
             raise ValueError("Each protected body must have a unique name")
         # Input order must not affect identity, tie-breaking or column interpretation.
@@ -116,6 +188,10 @@ class Task:
                 ("step", pa.int64()),
                 ("completed", pa.bool_()),
                 *((col, pa.float64()) for limit in self.protected for col in limit.columns),
+                *(
+                    (r.column, pa.bool_() if r.max_value is None else pa.float64())
+                    for r in self.rules
+                ),
             ]
         )
 
@@ -156,14 +232,35 @@ class Scenario:
             raise ValueError("Expected distinct body names")
 
 
+# Wire contracts are fixed independently of optional fields added to Task.
+_TASK_FIELDS = {"steps", "completion_id", "protected", "dt", "control_interval", "hold_steps"}
+_SCENARIO_FIELDS = {
+    SCHEMA: {field.name for field in fields(Scenario)},
+    TASK_SCHEMA: _TASK_FIELDS,
+    TERMINAL_SCHEMA: _TASK_FIELDS | {"early_success_key"},
+    FIRST_SUCCESS_SCHEMA: _TASK_FIELDS | {"stop_on_success"},
+    RULE_SCHEMA: _TASK_FIELDS | {"rules", "early_success_key", "stop_on_success"},
+}
+_WITH_END = (TERMINAL_SCHEMA, RULE_SCHEMA)
+
+
+def _write_schema(scenario: Task | Scenario) -> str:
+    """Select a format for a new recording. Readers use only the manifest label."""
+    if isinstance(scenario, Scenario):
+        return SCHEMA
+    if scenario.rules:
+        return RULE_SCHEMA
+    if scenario.stop_on_success:
+        return FIRST_SUCCESS_SCHEMA
+    if scenario.early_success_key is not None:
+        return TERMINAL_SCHEMA
+    return TASK_SCHEMA
+
+
 def scenario_spec(scenario: Task | Scenario) -> dict:
-    """Keep the original v1/v2/v3 manifests and comparison identities stable."""
-    spec = asdict(scenario)
-    if isinstance(scenario, Task) and scenario.early_success_key is None:
-        del spec["early_success_key"]
-    if isinstance(scenario, Task) and not scenario.stop_on_success:
-        del spec["stop_on_success"]
-    return spec
+    """Keep the original field order, manifests and comparison identities stable."""
+    names = _SCENARIO_FIELDS[_write_schema(scenario)]
+    return {key: value for key, value in asdict(scenario).items() if key in names}
 
 
 @dataclass(frozen=True)
@@ -219,7 +316,7 @@ def _coords(value: Coordinates, size: int) -> list[float | None]:
 
 
 class TaskRecorder:
-    """Copy a success bit and world (xyz, wxyz) pairs at each physics step."""
+    """Copy success, world poses and named rule readings at each physics step."""
 
     def __init__(self, scenario: Task, *, settled: bool, source: str) -> None:
         self.scenario = scenario
@@ -228,6 +325,7 @@ class TaskRecorder:
         self._names = tuple(rule.body for rule in scenario.protected)
         self._success_step: int | None = None
         self._streak = 0
+        self._rules = tuple(rule.name for rule in scenario.rules)
         self._rows: list[tuple[int | bool | float | None, ...]] = []
 
     @property
@@ -236,12 +334,23 @@ class TaskRecorder:
         return self._success_step
 
     def capture(
-        self, step: int, *, completed: bool | np.bool_ | None, poses: Mapping[str, Pose | None]
+        self,
+        step: int,
+        *,
+        completed: bool | np.bool_ | None,
+        poses: Mapping[str, Pose | None] | None = None,
+        readings: Mapping[str, Reading] | None = None,
     ) -> None:
         if type(step) is not int or step < 0:
             raise ValueError("Step must be a nonnegative integer")
         if completed is not None and not isinstance(completed, bool | np.bool_):
             raise ValueError("completed must be a boolean or None")
+        if poses is None:
+            poses = {}
+        if readings is None:
+            readings = {}
+        if extra := readings.keys() - self._rules:
+            raise ValueError(f"Unexpected rule readings: {sorted(extra)}")
         if extra := poses.keys() - self._names:
             raise ValueError(f"Unexpected protected bodies: {sorted(extra)}")
         values: list[float | None] = []
@@ -250,6 +359,7 @@ class TaskRecorder:
             xyz, wxyz = (None, None) if pose is None else pose
             values.extend(_coords(xyz, 3))
             values.extend(_coords(wxyz, 4))
+        values.extend(rule.sample(readings.get(rule.name)) for rule in self.scenario.rules)
         self._rows.append((step, None if completed is None else bool(completed), *values))
         if self.scenario.stop_on_success and self._success_step is None:
             self._streak = self._streak + 1 if step and completed else 0
@@ -318,68 +428,86 @@ def save(trace: Trace, path: Path) -> None:
     """Never overwrite an existing recording."""
     path = Path(path)
     path.mkdir(parents=True, exist_ok=False)
+    schema = _write_schema(trace.scenario)
     meta = {
-        "schema": TASK_SCHEMA if isinstance(trace.scenario, Task) else SCHEMA,
+        "schema": schema,
         "source": trace.source,
         "settled": trace.settled,
         "scenario": scenario_spec(trace.scenario),
     }
-    if isinstance(trace.scenario, Task) and trace.scenario.early_success_key is not None:
-        meta["schema"] = TERMINAL_SCHEMA
+    if schema in _WITH_END:
         meta["end"] = asdict(trace.end) if trace.end else None
-    if isinstance(trace.scenario, Task) and trace.scenario.stop_on_success:
-        meta["schema"] = FIRST_SUCCESS_SCHEMA
     pq.write_table(trace.samples, path / "states.parquet", compression="zstd")
     (path / "manifest.json").write_text(json.dumps(meta, indent=2, allow_nan=False) + "\n")
 
 
-def load(path: Path) -> Trace:
-    path = Path(path)
-    meta = json.loads((path / "manifest.json").read_text())
-    if not isinstance(meta, dict) or meta.get("schema") not in (
-        SCHEMA,
-        TASK_SCHEMA,
-        TERMINAL_SCHEMA,
-        FIRST_SUCCESS_SCHEMA,
+def _unique_fields(pairs: list[tuple[str, object]]) -> dict[str, object]:
+    # The default JSON decoder would silently keep the last of two schema labels.
+    obj = dict(pairs)
+    if len(obj) != len(pairs):
+        raise ValueError("Duplicate field in trace manifest")
+    return obj
+
+
+def _read_scenario(label: str, spec: dict) -> Scenario | Task:
+    if set(spec) != _SCENARIO_FIELDS[label]:
+        raise ValueError(f"Scenario fields do not match {label}")
+    if label == SCHEMA:
+        return Scenario(**spec)
+    if label == FIRST_SUCCESS_SCHEMA and spec["stop_on_success"] is not True:
+        raise ValueError(f"{label} requires stop_on_success to be true")
+    if label == TERMINAL_SCHEMA and spec["early_success_key"] is None:
+        raise ValueError(f"{label} requires an early_success_key")
+    if label == RULE_SCHEMA:
+        entries = spec["rules"]
+        rule_fields = {f.name for f in fields(Rule)}
+        if (
+            not isinstance(entries, list)
+            or not entries
+            or not all(
+                isinstance(entry, dict) and set(entry) == rule_fields for entry in entries
+            )
+        ):
+            raise ValueError(f"{label} requires a nonempty list of rule definitions")
+        spec["rules"] = tuple(Rule(**entry) for entry in entries)
+    limits = spec["protected"]
+    names = {field.name for field in fields(MotionLimit)}
+    if not isinstance(limits, list) or not all(
+        isinstance(entry, dict) and set(entry) == names for entry in limits
     ):
+        raise ValueError("Missing or unrecognized motion limits")
+    spec["protected"] = tuple(MotionLimit(**entry) for entry in limits)
+    return Task(**spec)
+
+
+def load(path: Path) -> Trace:
+    """Validate the declared contract before reading any samples. Never retry another format."""
+    path = Path(path)
+    meta = json.loads((path / "manifest.json").read_text(), object_pairs_hook=_unique_fields)
+    label = meta.get("schema") if isinstance(meta, dict) else None
+    if not isinstance(label, str) or label not in _SCENARIO_FIELDS:
         raise ValueError("Unsupported trace schema")
     spec = meta.get("scenario")
-    multi = meta["schema"] != SCHEMA
-    terminal = meta["schema"] == TERMINAL_SCHEMA
-    first_success = meta["schema"] == FIRST_SUCCESS_SCHEMA
-    expected = {f.name for f in fields(Task if multi else Scenario)}
-    if not terminal:
-        expected.discard("early_success_key")
-    if not first_success:
-        expected.discard("stop_on_success")
-    if not isinstance(spec, dict) or set(spec) != expected:
-        raise ValueError("Missing or unrecognized scenario fields")
-    if first_success and spec["stop_on_success"] is not True:
-        raise ValueError("First-success task requires stop_on_success")
+    if not isinstance(spec, dict):
+        raise ValueError(f"Missing or invalid scenario for {label}")
+    if label == FIRST_SUCCESS_SCHEMA and "rules" in spec:
+        raise ValueError(
+            f"{label} is reserved for first-success tasks without custom checks. "
+            f"Re-record custom checks as {RULE_SCHEMA}. Do not relabel the original."
+        )
+    expected = {"schema", "source", "settled", "scenario"}
+    if label in _WITH_END:
+        expected.add("end")
+    if set(meta) != expected:
+        raise ValueError(f"Manifest fields do not match {label}")
+    scenario = _read_scenario(label, spec)
     end = None
-    if terminal:
-        if "end" not in meta or spec["early_success_key"] is None:
-            raise ValueError("Missing terminal task metadata")
-        if meta["end"] is not None:
-            if not isinstance(meta["end"], dict) or set(meta["end"]) != {
-                f.name for f in fields(EpisodeEnd)
-            }:
-                raise ValueError("Invalid episode end fields")
-            end = EpisodeEnd(**meta["end"])
-    elif "end" in meta:
-        raise ValueError("Episode end requires a terminal task")
-    scenario: Scenario | Task
-    if multi:
-        limits = spec["protected"]
-        names = {field.name for field in fields(MotionLimit)}
-        if not isinstance(limits, list) or not all(
-            isinstance(entry, dict) and set(entry) == names for entry in limits
-        ):
-            raise ValueError("Missing or unrecognized motion limits")
-        spec["protected"] = tuple(MotionLimit(**entry) for entry in limits)
-        scenario = Task(**spec)
-    else:
-        scenario = Scenario(**spec)
+    if label in _WITH_END and meta["end"] is not None:
+        if not isinstance(meta["end"], dict) or set(meta["end"]) != {
+            f.name for f in fields(EpisodeEnd)
+        }:
+            raise ValueError("Invalid episode end fields")
+        end = EpisodeEnd(**meta["end"])
     samples = pq.ParquetFile(path / "states.parquet").read()
     if isinstance(scenario, Task):
         schema = scenario.schema

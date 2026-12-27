@@ -1,5 +1,16 @@
 # Changelog
 
+## Unreleased
+
+- [Custom checks](docs/rules.md) record versioned predicates and numeric
+  readings at every physics step in `faultline.trace/5`. Rescoring uses
+  saved values without importing callbacks. Try `faultline-robotics init --example rules`
+  from this checkout. Version 0.1.0a6 rejects v5 with `Unsupported trace schema`.
+- Preserve [v1 through v4](docs/trace.md#choosing-a-format), including the
+  released v4 first-success contract. A label that conflicts with the fields
+  or sample columns raises an error. For [experimental custom v4 files](docs/trace.md#recordings-from-the-experimental-custom-v4-writer),
+  keep the originals and record new v5 copies. Do not change the labels.
+
 ## 0.1.0a6 · Compare simulator versions and check what happens after success
 
 - Use `compare --mode simulator` to compare the same policy on two

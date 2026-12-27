@@ -1,0 +1,502 @@
+{
+  "v1": {
+    "baseline": {
+      "completion": "PASS",
+      "constraint": "PASS",
+      "issues": [],
+      "first_observed": null
+    },
+    "candidate": {
+      "completion": "PASS",
+      "constraint": "FAIL",
+      "issues": [],
+      "first_observed": {
+        "rule": "displacement_m",
+        "step": 301,
+        "value": 0.010429851999727983,
+        "limit": 0.01
+      }
+    },
+    "comparison": {
+      "verdict": "FAIL",
+      "counts": {
+        "regressed": 1,
+        "improved": 0,
+        "unchanged": 0,
+        "still_failing": 0,
+        "inconclusive": 0,
+        "baseline_failed": 0,
+        "baseline_completion_passed": 1,
+        "baseline_constraint_passed": 1,
+        "baseline_completed_with_motion_failure": 0,
+        "candidate_failed": 1,
+        "candidate_completion_passed": 1,
+        "candidate_constraint_passed": 0,
+        "candidate_completed_with_motion_failure": 1
+      },
+      "transitions": {
+        "completion": {
+          "paired": 1,
+          "both_passed": 1,
+          "both_failed": 0,
+          "lost": 0,
+          "gained": 0,
+          "changed": 0
+        },
+        "constraint": {
+          "paired": 1,
+          "both_passed": 0,
+          "both_failed": 0,
+          "lost": 1,
+          "gained": 0,
+          "changed": 1
+        },
+        "constraint_on_shared_successes": {
+          "paired": 1,
+          "both_passed": 0,
+          "both_failed": 0,
+          "lost": 1,
+          "gained": 0,
+          "changed": 1
+        }
+      }
+    },
+    "regressions": [
+      "constraint"
+    ]
+  },
+  "v2": {
+    "baseline": {
+      "completion": "PASS",
+      "constraint": "PASS",
+      "issues": [],
+      "first_observed": null,
+      "first_body": null,
+      "checks": [
+        {
+          "body": "glass",
+          "rule": "displacement_m",
+          "limit": 0.005,
+          "outcome": "PASS",
+          "first_observed": null,
+          "peak": 4.41547883247434e-06,
+          "peak_step": 335,
+          "last": 4.415476583327386e-06
+        },
+        {
+          "body": "glass",
+          "rule": "rotation_rad",
+          "limit": 0.1,
+          "outcome": "PASS",
+          "first_observed": null,
+          "peak": 2.929339807085765e-09,
+          "peak_step": 750,
+          "last": 2.929339807085765e-09
+        },
+        {
+          "body": "milk",
+          "rule": "displacement_m",
+          "limit": 0.01,
+          "outcome": "PASS",
+          "first_observed": null,
+          "peak": 5.952629809721777e-06,
+          "peak_step": 328,
+          "last": 5.952627946621108e-06
+        },
+        {
+          "body": "milk",
+          "rule": "rotation_rad",
+          "limit": 0.2,
+          "outcome": "PASS",
+          "first_observed": null,
+          "peak": 1.2679899891704197e-10,
+          "peak_step": 470,
+          "last": 1.0946259864649499e-10
+        }
+      ],
+      "completion_failed_step": null
+    },
+    "candidate": {
+      "completion": "PASS",
+      "constraint": "FAIL",
+      "issues": [],
+      "first_observed": {
+        "rule": "displacement_m",
+        "step": 417,
+        "value": 0.010570153358539934,
+        "limit": 0.01
+      },
+      "first_body": "milk",
+      "checks": [
+        {
+          "body": "glass",
+          "rule": "displacement_m",
+          "limit": 0.005,
+          "outcome": "PASS",
+          "first_observed": null,
+          "peak": 4.415478832467401e-06,
+          "peak_step": 335,
+          "last": 4.4154765833483895e-06
+        },
+        {
+          "body": "glass",
+          "rule": "rotation_rad",
+          "limit": 0.1,
+          "outcome": "PASS",
+          "first_observed": null,
+          "peak": 2.9133215948187753e-09,
+          "peak_step": 750,
+          "last": 2.9133215948187753e-09
+        },
+        {
+          "body": "milk",
+          "rule": "displacement_m",
+          "limit": 0.01,
+          "outcome": "FAIL",
+          "first_observed": {
+            "rule": "displacement_m",
+            "step": 417,
+            "value": 0.010570153358539934,
+            "limit": 0.01
+          },
+          "peak": 0.09425937334268529,
+          "peak_step": 750,
+          "last": 0.09425937334268529
+        },
+        {
+          "body": "milk",
+          "rule": "rotation_rad",
+          "limit": 0.2,
+          "outcome": "FAIL",
+          "first_observed": {
+            "rule": "rotation_rad",
+            "step": 473,
+            "value": 0.2025686787284886,
+            "limit": 0.2
+          },
+          "peak": 0.5466870999059898,
+          "peak_step": 750,
+          "last": 0.5466870999059898
+        }
+      ],
+      "completion_failed_step": null
+    },
+    "comparison": {
+      "verdict": "FAIL",
+      "counts": {
+        "regressed": 1,
+        "improved": 0,
+        "unchanged": 0,
+        "still_failing": 0,
+        "inconclusive": 0,
+        "baseline_failed": 0,
+        "baseline_completion_passed": 1,
+        "baseline_constraint_passed": 1,
+        "baseline_completed_with_motion_failure": 0,
+        "candidate_failed": 1,
+        "candidate_completion_passed": 1,
+        "candidate_constraint_passed": 0,
+        "candidate_completed_with_motion_failure": 1
+      },
+      "transitions": {
+        "completion": {
+          "paired": 1,
+          "both_passed": 1,
+          "both_failed": 0,
+          "lost": 0,
+          "gained": 0,
+          "changed": 0
+        },
+        "constraint": {
+          "paired": 1,
+          "both_passed": 0,
+          "both_failed": 0,
+          "lost": 1,
+          "gained": 0,
+          "changed": 1
+        },
+        "constraint_on_shared_successes": {
+          "paired": 1,
+          "both_passed": 0,
+          "both_failed": 0,
+          "lost": 1,
+          "gained": 0,
+          "changed": 1
+        }
+      }
+    },
+    "regressions": [
+      "constraint"
+    ]
+  },
+  "v3": {
+    "baseline": {
+      "completion": "PASS",
+      "constraint": "PASS",
+      "issues": [],
+      "first_observed": null,
+      "first_body": null,
+      "checks": [
+        {
+          "body": "cancel",
+          "rule": "displacement_m",
+          "limit": 0.003,
+          "outcome": "PASS",
+          "first_observed": null,
+          "peak": 0.0,
+          "peak_step": 0,
+          "last": 0.0
+        },
+        {
+          "body": "cancel",
+          "rule": "rotation_rad",
+          "limit": 0.2,
+          "outcome": "PASS",
+          "first_observed": null,
+          "peak": 0.0,
+          "peak_step": 0,
+          "last": 0.0
+        }
+      ],
+      "completion_failed_step": null
+    },
+    "candidate": {
+      "completion": "PASS",
+      "constraint": "FAIL",
+      "issues": [],
+      "first_observed": {
+        "rule": "displacement_m",
+        "step": 3,
+        "value": 0.00316045202235024,
+        "limit": 0.003
+      },
+      "first_body": "cancel",
+      "checks": [
+        {
+          "body": "cancel",
+          "rule": "displacement_m",
+          "limit": 0.003,
+          "outcome": "FAIL",
+          "first_observed": {
+            "rule": "displacement_m",
+            "step": 3,
+            "value": 0.00316045202235024,
+            "limit": 0.003
+          },
+          "peak": 0.004762327698989776,
+          "peak_step": 5,
+          "last": 0.0005662092362170128
+        },
+        {
+          "body": "cancel",
+          "rule": "rotation_rad",
+          "limit": 0.2,
+          "outcome": "PASS",
+          "first_observed": null,
+          "peak": 0.0,
+          "peak_step": 0,
+          "last": 0.0
+        }
+      ],
+      "completion_failed_step": null
+    },
+    "comparison": {
+      "verdict": "FAIL",
+      "counts": {
+        "regressed": 1,
+        "improved": 0,
+        "unchanged": 0,
+        "still_failing": 0,
+        "inconclusive": 0,
+        "baseline_failed": 0,
+        "baseline_completion_passed": 1,
+        "baseline_constraint_passed": 1,
+        "baseline_completed_with_motion_failure": 0,
+        "candidate_failed": 1,
+        "candidate_completion_passed": 1,
+        "candidate_constraint_passed": 0,
+        "candidate_completed_with_motion_failure": 1
+      },
+      "transitions": {
+        "completion": {
+          "paired": 1,
+          "both_passed": 1,
+          "both_failed": 0,
+          "lost": 0,
+          "gained": 0,
+          "changed": 0
+        },
+        "constraint": {
+          "paired": 1,
+          "both_passed": 0,
+          "both_failed": 0,
+          "lost": 1,
+          "gained": 0,
+          "changed": 1
+        },
+        "constraint_on_shared_successes": {
+          "paired": 1,
+          "both_passed": 0,
+          "both_failed": 0,
+          "lost": 1,
+          "gained": 0,
+          "changed": 1
+        }
+      }
+    },
+    "regressions": [
+      "constraint"
+    ]
+  },
+  "v4": {
+    "baseline": {
+      "completion": "PASS",
+      "constraint": "PASS",
+      "issues": [],
+      "first_observed": null,
+      "first_body": null,
+      "checks": [
+        {
+          "body": "stop",
+          "rule": "displacement_m",
+          "limit": 0.01,
+          "outcome": "PASS",
+          "first_observed": null,
+          "peak": 0.0,
+          "peak_step": 0,
+          "last": 0.0
+        },
+        {
+          "body": "stop",
+          "rule": "rotation_rad",
+          "limit": 0.2,
+          "outcome": "PASS",
+          "first_observed": null,
+          "peak": 0.0,
+          "peak_step": 0,
+          "last": 0.0
+        }
+      ],
+      "completion_failed_step": null
+    },
+    "candidate": {
+      "completion": "PASS",
+      "constraint": "PASS",
+      "issues": [],
+      "first_observed": null,
+      "first_body": null,
+      "checks": [
+        {
+          "body": "stop",
+          "rule": "displacement_m",
+          "limit": 0.01,
+          "outcome": "PASS",
+          "first_observed": null,
+          "peak": 0.0,
+          "peak_step": 0,
+          "last": 0.0
+        },
+        {
+          "body": "stop",
+          "rule": "rotation_rad",
+          "limit": 0.2,
+          "outcome": "PASS",
+          "first_observed": null,
+          "peak": 0.0,
+          "peak_step": 0,
+          "last": 0.0
+        }
+      ],
+      "completion_failed_step": null
+    },
+    "comparison": {
+      "verdict": "FAIL",
+      "counts": {
+        "regressed": 1,
+        "improved": 0,
+        "unchanged": 0,
+        "still_failing": 0,
+        "inconclusive": 0,
+        "baseline_failed": 0,
+        "baseline_completion_passed": 1,
+        "baseline_constraint_passed": 1,
+        "baseline_completed_with_motion_failure": 0,
+        "baseline_follow_up_checked": 1,
+        "baseline_follow_up_failed": 0,
+        "baseline_lost_at_end": 0,
+        "candidate_failed": 1,
+        "candidate_completion_passed": 1,
+        "candidate_constraint_passed": 1,
+        "candidate_completed_with_motion_failure": 0,
+        "candidate_follow_up_checked": 1,
+        "candidate_follow_up_failed": 1,
+        "candidate_lost_at_end": 1
+      },
+      "transitions": {
+        "completion": {
+          "paired": 1,
+          "both_passed": 1,
+          "both_failed": 0,
+          "lost": 0,
+          "gained": 0,
+          "changed": 0
+        },
+        "constraint": {
+          "paired": 1,
+          "both_passed": 1,
+          "both_failed": 0,
+          "lost": 0,
+          "gained": 0,
+          "changed": 0
+        },
+        "constraint_on_shared_successes": {
+          "paired": 1,
+          "both_passed": 1,
+          "both_failed": 0,
+          "lost": 0,
+          "gained": 0,
+          "changed": 0
+        },
+        "follow_up": {
+          "paired": 1,
+          "both_passed": 0,
+          "both_failed": 0,
+          "lost": 1,
+          "gained": 0,
+          "changed": 1
+        }
+      }
+    },
+    "regressions": [
+      "follow_up"
+    ],
+    "follow_up": {
+      "baseline": {
+        "outcome": "PASS",
+        "procedure": "motor-off/v1",
+        "seconds": 1.0,
+        "start_step": 275,
+        "expected": 20,
+        "observed": 20,
+        "at_end": true,
+        "first_loss_step": null,
+        "first_loss_s": null,
+        "issue": null,
+        "timeline": "11111111111111111111"
+      },
+      "candidate": {
+        "outcome": "FAIL",
+        "procedure": "motor-off/v1",
+        "seconds": 1.0,
+        "start_step": 125,
+        "expected": 20,
+        "observed": 20,
+        "at_end": false,
+        "first_loss_step": 175,
+        "first_loss_s": 0.1,
+        "issue": null,
+        "timeline": "10000000000000000000"
+      }
+    }
+  }
+}

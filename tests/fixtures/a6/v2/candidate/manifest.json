@@ -1,0 +1,24 @@
+{
+  "schema": "faultline.trace/2",
+  "source": "mujoco/adapter",
+  "settled": true,
+  "scenario": {
+    "steps": 751,
+    "completion_id": "drawer-open-150mm-v1",
+    "protected": [
+      {
+        "body": "glass",
+        "max_displacement": 0.005,
+        "max_rotation": 0.1
+      },
+      {
+        "body": "milk",
+        "max_displacement": 0.01,
+        "max_rotation": 0.2
+      }
+    ],
+    "dt": 0.002,
+    "control_interval": 10,
+    "hold_steps": 25
+  }
+}

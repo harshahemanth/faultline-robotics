@@ -16,7 +16,7 @@ from . import libero, reporting, sweep
 from .controllers import CONTROLLERS
 from .demo import CASES, example, paired_demo
 from .follow_up import FILENAME, gated_verdict, inspect_follow_up, requested_follow_up
-from .scoring import Outcome, Report, TaskReport, score
+from .scoring import Outcome, Report, RuleCheck, RuleViolation, TaskReport, score
 from .trace import Task, load, save
 
 
@@ -45,6 +45,7 @@ def main(argv=None) -> int:
         "pickplace": "robosuite_pickplace.py",
         "gymnasium": "gymnasium_buttons.py",
         "follow-up": "mujoco_follow_up.py",
+        "rules": "custom_rules.py",
     }
     init = commands.add_parser(
         "init",
@@ -54,6 +55,7 @@ def main(argv=None) -> int:
         "In robosuite 1.4.0 or 1.5.2, choose robosuite for a Panda reach or pickplace to "
         "move a can while protecting three other objects. Choose gymnasium "
         "to record a MuJoCo task with ten physics steps per action and early success. "
+        "Choose rules to test a button interlock and speed. "
         "Choose follow-up to check whether a slider stays in its goal after the motor stops.",
     )
     init.add_argument("--example", choices=tuple(examples), default="route")
@@ -181,6 +183,10 @@ def main(argv=None) -> int:
                 print(
                     "Use Gymnasium with MuJoCo. Expect exit 1 when the shortcut presses Cancel."
                 )
+            elif args.example == "rules":
+                print(
+                    "Use Gymnasium with MuJoCo. The example checks a regression and a fresh fix."
+                )
             elif find_spec("mujoco") is None:
                 constraint = f"=={release}" if release != "source checkout" else ""
                 print(
@@ -246,7 +252,7 @@ def main(argv=None) -> int:
         upright = reporting.parse_upright(args)
         if (args.path / "libero.json").is_file():
             if upright:
-                raise ValueError("Upright checks require a v2, v3 or v4 Task recording")
+                raise ValueError("Upright checks require a Task recording with poses")
             if (args.path / "manifest.json").exists():
                 raise ValueError("Cannot mix tabletop and LIBERO manifests")
             report = libero.rescore(args.path)
@@ -341,14 +347,24 @@ def main(argv=None) -> int:
                 print("Complete at the end" if follow.at_end else "Incomplete at the end")
         if event := report.first_observed:
             print(f"First observed violation at step {event.step} ({event.step * dt:.4f} s)")
-            value, limit = reporting.crossing_values(event.value, event.limit)
-            print(f"{neighbor} {event.rule} = {value} > {limit}")
+            if isinstance(event, RuleViolation):
+                print(reporting.rule_evidence(asdict(event)))
+            else:
+                value, limit = reporting.crossing_values(event.value, event.limit)
+                print(f"{neighbor} {event.rule} = {value} > {limit}")
         if isinstance(report, TaskReport):
             if report.completion_failed_step is not None:
                 print(f"Completion signal false at hold step {report.completion_failed_step}")
             for check in report.checks:
                 first = check.first_observed
                 detail = f" at step {first.step}" if first else ""
+                if isinstance(check, RuleCheck):
+                    if check.limit is not None:
+                        detail += f" (limit {check.limit:g} {check.unit})"
+                    print(
+                        f"  {check.name} [{check.version}] {check.rule}  {check.outcome}{detail}"
+                    )
+                    continue
                 if check.rule == "tilt_rad":
                     detail += f" (limit {check.limit:.6g} rad, local +Z against world +Z)"
                 print(f"  {check.body} {check.rule}  {check.outcome}{detail}")

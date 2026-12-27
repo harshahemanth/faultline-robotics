@@ -103,7 +103,7 @@ td { font-family: var(--mono) }
 .checks button strong, .checks button span, .checks small { display: block; overflow-wrap: anywhere }
 .checks small { font-size: 11px; text-transform: uppercase; letter-spacing: .06em }
 .checks th, .checks td { padding: 5px 2px }
-.rule-reading { background: #1d2429; padding: 11px 13px; border-radius: 6px; font-size: 13px }
+.rule-reading { background: #1d2429; padding: 11px 13px; border-radius: 6px; font-size: 13px; overflow-wrap: anywhere }
 .continuation { background: #1b2227; border-radius: 8px; margin-bottom: 20px; padding: 12px 14px }
 .continuation .reading { margin: 0 0 7px }
 .continuation > .sub { font-size: 12px; margin-top: 7px }

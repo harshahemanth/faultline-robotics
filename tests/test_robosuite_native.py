@@ -5,7 +5,15 @@ from copy import copy, deepcopy
 import numpy as np
 import pytest
 
-from faultline_robotics import MujocoRecorder, compare, load
+from faultline_robotics import (
+    MujocoRecorder,
+    RobosuiteRecorder,
+    Rule,
+    Task,
+    compare,
+    load,
+    score,
+)
 from faultline_robotics import robosuite_reach as reach
 
 suite = pytest.importorskip("robosuite")
@@ -100,3 +108,53 @@ def test_native_reach_preserves_observations_and_matches_direct_recording(
     assert report == reference
     assert load(tmp_path / route).samples.equals(load(tmp_path / "direct").samples)
     assert compare(tmp_path / route, tmp_path / "direct")["paired"] == 1
+
+
+def test_arm_rules_match_native_joint_velocities_between_actions(tmp_path):
+    """Compare scratch-state readings with the live Panda at each sensor update."""
+    limit = 0.05
+    task = Task(
+        steps=251,
+        control_interval=25,
+        completion_id="finite-state-v1",
+        rules=(Rule("speed", "1", limit, "rad/s"), Rule("within limit", "1")),
+    )
+
+    def speed(data):
+        return np.max(np.abs(data.qvel[:7]))
+
+    env = reach.make_env()
+    try:
+        _, settled = reach.prepare(env)
+        live = env.sim.data._data
+        reference = [speed(live)]
+        update = env._update_observables
+
+        def observe(*args, **kwargs):
+            reference.append(speed(live))
+            return update(*args, **kwargs)
+
+        env._update_observables = observe
+        recorder = RobosuiteRecorder(
+            env,
+            task,
+            completed=lambda data: np.isfinite(data.qpos).all(),
+            readings={"speed": speed, "within limit": lambda data: speed(data) <= limit},
+            policy_id="probe",
+            seed=reach.SEED,
+            settled=settled,
+        )
+        for index in range(10):
+            recorder.step(np.array([0.45 if index < 5 else 0, 0, 0, 0, 0, 0, 1]))
+        report = recorder.save(tmp_path / "probe")
+    finally:
+        env.close()
+
+    trace = load(tmp_path / "probe")
+    assert len(reference) == task.steps and report == score(trace)
+    np.testing.assert_array_equal(trace.samples["speed.reading"].to_numpy(), reference)
+    passed = np.asarray(reference) <= limit
+    np.testing.assert_array_equal(trace.samples["within limit.reading"].to_numpy(), passed)
+    first = np.flatnonzero(~passed)[0]
+    assert 0 < first < task.control_interval
+    assert all(check.first_observed.step == first for check in report.checks)

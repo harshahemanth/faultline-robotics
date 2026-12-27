@@ -11,7 +11,7 @@ from pathlib import Path
 
 import pytest
 
-from faultline_robotics import Context, MotionLimit, Task, TaskRecorder, compare
+from faultline_robotics import Context, MotionLimit, Rule, Task, TaskRecorder, compare
 from faultline_robotics.reporting import markdown
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -127,6 +127,35 @@ def test_action_applies_each_requested_upright_rule(tmp_path):
     assert (counts["side"], counts["rule"], counts["step"]) == ("candidate", "tilt_rad", 1)
     assert "milk carton (0.1 rad)" in summary and "bottle (0.2 rad)" in summary
     assert "Tilt 0.5000 rad (limit 0.2000 rad)" in mock_comment(counts, exists=False)
+
+
+def test_action_blocks_the_new_predicate_even_with_an_existing_failure(tmp_path):
+    task = Task(
+        steps=4,
+        completion_id="ready",
+        rules=(Rule("old", "1"), Rule("new", "1")),
+    )
+    for policy in ("baseline", "candidate"):
+        rec = TaskRecorder(task, source="action", settled=True)
+        for step in range(4):
+            rec.capture(
+                step,
+                completed=True,
+                readings={
+                    "old": step != 1,
+                    "new": policy == "baseline" or step != 2,
+                },
+            )
+        Context("test", "1", "cpu", "one", "start", 0, policy).save(
+            rec.finish(), tmp_path / policy
+        )
+    outputs, summary = run_score_step(tmp_path, tmp_path / "baseline", tmp_path / "candidate")
+    counts = json.loads(outputs["counts"])
+    assert outputs["status"] == "1" and outputs["verdict"] == "FAIL"
+    assert counts["rule"] == "predicate" and counts["step"] == 2
+    assert counts["value"] is False and counts["limit"] is None
+    assert "new (version 1) returned false" in summary
+    assert "candidate violation at step 2" in mock_comment(counts, exists=True)
 
 
 def mock_comment(counts, *, exists):

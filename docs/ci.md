@@ -72,7 +72,7 @@ Both options work together. A follow-up needs new observations from the
 live run. CI reads those observations offline. A duration mismatch, missing
 evidence or different command procedure makes the comparison inconclusive.
 
-For [v2, v3 or v4 Task recordings](tasks.md#allow-spin-and-catch-tilt), the
+For [Task recordings with protected poses](tasks.md#allow-spin-and-catch-tilt), the
 Action accepts an optional `upright` input starting with 0.1.0a4.
 It replaces the named bodies' full rotation checks with tilt limits
 from local +Z to world +Z. Give one body and limit in radians per line.

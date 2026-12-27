@@ -30,28 +30,31 @@ def is_episode(path: Path) -> bool:
     return (path / "manifest.json").is_file() or (path / "libero.json").is_file()
 
 
-def _motion_changes(before: dict, after: dict) -> tuple[list[dict[str, str]], dict | None]:
-    """A newly disturbed body or a newly broken rule is a regression in its own right."""
+def _constraint_changes(before: dict, after: dict) -> tuple[list[dict[str, str]], dict | None]:
+    """Compare each named check so an existing failure cannot hide a new one."""
 
     def index(side: dict) -> dict:
-        return {(check["body"], check["rule"]): check for check in side["checks"]}
+        return {
+            (c.get("body"), c.get("name"), c["rule"], c.get("version"), c.get("unit")): c
+            for c in side["checks"]
+        }
 
     old = index(before)
     new = index(after)
     if old.keys() != new.keys() or any(old[k]["limit"] != new[k]["limit"] for k in old):
-        raise ValueError("Protected bodies or motion limits differ")
+        raise ValueError("Constraint definitions differ")
     changes = []
     new_events = []
     for key, check in old.items():
         previous, current = check["outcome"], new[key]["outcome"]
         if Outcome.INSUFFICIENT_DATA in (previous, current):
-            raise ValueError("Incomplete motion evidence")
+            raise ValueError("Incomplete constraint evidence")
         if previous != current:
             if current == Outcome.FAIL:
                 new_events.append(new[key]["first_observed"])
             changes.append(
                 {
-                    "body": check["body"],
+                    **{k: check[k] for k in ("body", "name", "version") if k in check},
                     "rule": check["rule"],
                     "change": "regressed" if current == Outcome.FAIL else "improved",
                 }
@@ -204,10 +207,12 @@ def _pair(
             _follow_ups(row, baseline, candidate, follow_up_seconds)
         for axis in AXES:
             if axis == "constraint" and "checks" in row["baseline"]:
-                differences, first_new = _motion_changes(row["baseline"], row["candidate"])
-                row["motion_changes"] = differences
+                differences, first_new = _constraint_changes(row["baseline"], row["candidate"])
+                # Preserve the existing comparison shape for motion-only recordings.
+                custom = any("name" in check for check in row["baseline"]["checks"])
+                row["constraint_changes" if custom else "motion_changes"] = differences
                 if first_new is not None:
-                    row["first_new_motion"] = first_new
+                    row["first_new_constraint" if custom else "first_new_motion"] = first_new
                     regressions.append(axis)
                 if any(item["change"] == "improved" for item in differences):
                     improvements.append(axis)
@@ -286,10 +291,10 @@ def compare(
     """Rescore saved runs without executing a controller or trusting stored verdicts.
 
     The default gate blocks every candidate failure. With gate="regressions",
-    block newly failing completion or motion checks. Task and LIBERO recordings
+    block newly failing completion or constraint checks. Task and LIBERO recordings
     compare each body's translation and rotation independently. Legacy v1 uses
     one motion check. An already failing check can worsen without blocking this
-    gate. Incomplete evidence blocks both gates. For v2, v3 or v4 Tasks, upright
+    gate. Incomplete evidence blocks both gates. For Tasks with poses, upright
     replaces the specified bodies' rotation checks on both sides with
     absolute tilt checks. It leaves all other limits in force.
 
@@ -358,6 +363,8 @@ def compare(
             procedure and row.get("procedure") and procedure != row["procedure"]
         )
         if cohort != group or start_key in seen or mixed_procedure:
+            row.pop("constraint_changes", None)
+            row.pop("first_new_constraint", None)
             row.pop("motion_changes", None)
             row.pop("first_new_motion", None)
             row.update(

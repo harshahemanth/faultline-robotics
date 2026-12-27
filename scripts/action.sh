@@ -58,7 +58,7 @@ for row in sorted(report["cases"], key=lambda r: r["change"] != "regressed"):
     if row.get("problem"):
         continue
     side = "candidate" if row["candidate"]["first_observed"] else "baseline"
-    if event := row.get("first_new_motion") or row[side]["first_observed"]:
+    if event := row.get("first_new_constraint") or row.get("first_new_motion") or row[side]["first_observed"]:
         counts.update(side=side, step=event["step"], seconds=event["seconds"],
                       rule=event["rule"], value=event["value"], limit=event["limit"])
         break

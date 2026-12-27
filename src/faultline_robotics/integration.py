@@ -6,7 +6,7 @@ import hashlib
 import json
 import platform as host
 import re
-from collections.abc import Callable
+from collections.abc import Callable, Mapping
 from dataclasses import asdict, dataclass, fields
 from pathlib import Path
 from typing import TYPE_CHECKING
@@ -15,7 +15,7 @@ import numpy as np
 
 from .follow_up import FollowUp, FollowUpRecorder
 from .scoring import Report, score
-from .trace import EpisodeEnd, Recorder, Scenario, Task, TaskRecorder, load, save
+from .trace import EpisodeEnd, Reading, Recorder, Scenario, Task, TaskRecorder, load, save
 
 if TYPE_CHECKING:
     import mujoco as mj
@@ -163,6 +163,7 @@ class MujocoRecorder:
         *,
         released: Callable[[mj.MjData], bool | None] | None = None,
         completed: Callable[[mj.MjData], bool | np.bool_ | None] | None = None,
+        readings: Mapping[str, Callable[[mj.MjData], Reading]] | None = None,
         policy_id: str,
         seed: int,
         settled: bool,
@@ -179,6 +180,12 @@ class MujocoRecorder:
             raise ValueError("Scenario timestep differs from MuJoCo")
         if type(settled) is not bool:
             raise ValueError("Specify whether the start settled")
+        expected = (
+            {rule.name for rule in scenario.rules} if isinstance(scenario, Task) else set()
+        )
+        self._readings = dict(readings) if readings is not None else {}
+        if expected != self._readings.keys() or not all(map(callable, self._readings.values())):
+            raise ValueError("Pass one readings callback for each declared rule and no others")
         if isinstance(scenario, Task):
             if not callable(completed) or released is not None:
                 raise ValueError("Task requires a completed callback and no released callback")
@@ -252,7 +259,12 @@ class MujocoRecorder:
             for limit in self._recorder.scenario.protected:
                 body = self._data.body(limit.body)
                 poses[limit.body] = (body.xpos, body.xquat)
-            self._recorder.capture(step, completed=self._completed(self._data), poses=poses)
+            self._recorder.capture(
+                step,
+                completed=self._completed(self._data),
+                poses=poses,
+                readings={name: read(self._data) for name, read in self._readings.items()},
+            )
             if step == self._recorder.scenario.steps - 1 or step == self.success_step:
                 from .sim import integration_state
 
@@ -342,6 +354,7 @@ def evaluate_mujoco(
     apply_action,
     released=None,
     completed=None,
+    readings=None,
     output,
     policy_id,
     seed,
@@ -364,6 +377,7 @@ def evaluate_mujoco(
         scenario,
         released=released,
         completed=completed,
+        readings=readings,
         policy_id=policy_id,
         seed=seed,
         settled=settled,

@@ -1,0 +1,15 @@
+{
+  "schema": "faultline.context/1",
+  "engine": "MuJoCo",
+  "version": "3.17.0",
+  "platform": "Darwin-arm64",
+  "scene": "9b70253a455befba5b1612bb87a8e3f1261aa4953c09314b2d8a2c0796d2bcb2",
+  "start": "6eb69e26de2a26eda48af77d4cec893aa0cf4748a64cbefcfe11a22c1e680ad9",
+  "seed": 0,
+  "policy": "push-2.5-N",
+  "inputs": {
+    "scene_sha256": "7502163a1402b22bb6df33a493a624bfc5ee12c3162c85317846ed32d40b816b",
+    "start_sha256": "66687aadf862bd776c8fc18b8e9f8e20089714856ee233b3902a591d0d5f2925",
+    "configuration_sha256": "ff9fe16a9fce91e8087673633d8ad59193effb21b164cfaed11d10934ae43a2d"
+  }
+}
