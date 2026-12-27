@@ -9,6 +9,7 @@ from typing import TYPE_CHECKING, Any
 import numpy as np
 
 from ._episode import PhysicsEpisode, flag
+from .integration import SimulationInputs
 from .trace import Scenario, Task
 
 if TYPE_CHECKING:
@@ -43,6 +44,8 @@ class RobosuiteRecorder(PhysicsEpisode):
         policy_id: str,
         seed: int,
         settled: bool,
+        inputs: SimulationInputs | None = None,
+        checkpoint_revision: str | None = None,
     ) -> None:
         import mujoco as mj
 
@@ -81,6 +84,8 @@ class RobosuiteRecorder(PhysicsEpisode):
             policy_id=policy_id,
             seed=seed,
             settled=settled,
+            inputs=inputs,
+            checkpoint_revision=checkpoint_revision,
         )
 
     def _attached(self) -> bool:

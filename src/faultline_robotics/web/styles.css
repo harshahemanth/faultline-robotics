@@ -104,6 +104,14 @@ td { font-family: var(--mono) }
 .checks small { font-size: 11px; text-transform: uppercase; letter-spacing: .06em }
 .checks th, .checks td { padding: 5px 2px }
 .rule-reading { background: #1d2429; padding: 11px 13px; border-radius: 6px; font-size: 13px }
+.continuation { background: #1b2227; border-radius: 8px; margin-bottom: 20px; padding: 12px 14px }
+.continuation .reading { margin: 0 0 7px }
+.continuation > .sub { font-size: 12px; margin-top: 7px }
+.control-row { display: flex; align-items: center; gap: 12px; padding-block: 2px }
+.control-row .sub:first-child { width: 72px }
+.control-strip { display: flex; flex: 1; align-items: center; min-width: 0; height: 15px }
+.control-strip span { flex: 1 1 0; margin-inline: 0.26%; height: 100%; border-radius: 2px; background: var(--mint) }
+.control-strip .lost { background: var(--ember); height: 50% }
 #issues, .problem, #notice { border-radius: 7px; background: #31291d; color: var(--gold); padding: 12px 14px; font-size: 14px; overflow-wrap: anywhere }
 #issues, #notice { margin-top: 18px }
 .problem + * { margin-top: 14px }
@@ -150,6 +158,16 @@ dialog .panel-title { border: 0; padding: 0 }
   footer { flex-wrap: wrap; gap: 4px }
 }
 #totals { margin: 12px 0 0 2px; white-space: pre-wrap; font-variant-numeric: tabular-nums }
+#insights { display: flex; flex-wrap: wrap; gap: 16px 24px; margin: 14px 2px 4px;
+  padding-top: 16px; border-top: 1px solid var(--line) }
+.insight { flex: 1 1 245px }
+.insight-row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 6px;
+  min-height: 34px; font: 14px/1.4 var(--mono) }
+.insight-row button { padding: 5px 10px; min-height: 32px; font-family: var(--mono) }
+.insight-row button:hover { background: #283239 }
+.insight-row .sub { font-size: 11px }
+.filters input { min-width: 0 }
+.filters select { max-width: 55% }
 .one-pair { max-width: 960px; margin-inline: auto }
 .one-pair #stats, .one-pair aside { display: none }
 .one-pair .grid { grid-template-columns: minmax(0,1fr) }

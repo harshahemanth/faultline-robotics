@@ -1,5 +1,22 @@
 # Changelog
 
+## 0.1.0a6 · Compare simulator versions and check what happens after success
+
+- Use `compare --mode simulator` to compare the same policy on two
+  builds of one simulator. The default policy comparison still requires a
+  matching runtime and recorded start. Reports separate task losses from
+  gains and distinguish changed reset inputs from changes during settling.
+- Record a live task through its first successful control with
+  `Task(stop_on_success=True, ...)`. This opts into trace v4. Older
+  recordings retain their existing format and scoring rules.
+- Add `--follow-up-seconds 1` to require a second of continued success.
+  The report distinguishes any loss at a control check from a loss at
+  the last check. Try `faultline-robotics init --example follow-up` with
+  the `sim` extra. Never continue a terminated or truncated environment.
+- The GitHub Action accepts `mode` and `follow-up-seconds`. The offline
+  report filters matched cases by task losses, gains, motion failures on
+  completed tasks and follow-up losses.
+
 ## 0.1.0a5 · Record robosuite 1.5 and recognize Meta-World success
 
 - Capture all physics steps in robosuite 1.5.2 with its default split

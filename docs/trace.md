@@ -5,6 +5,45 @@ motion limits on multiple bodies. Use `Scenario` for the classic goal and
 release check. All formats use the same load, save, inspect and compare
 commands. Different formats are inconclusive when paired.
 
+## First-success tasks v4
+
+Use `Task(stop_on_success=True, ...)` for a caller-owned live simulator
+where reaching a goal ends the main measurement. This writes
+`faultline.trace/4`. The manifest retains the maximum `steps` and
+contains `stop_on_success: true` in the scenario. Terminal metadata is
+forbidden. The v2 columns and physics clock stay the same.
+
+The first qualifying control boundary ends the primary trace. The scorer
+recomputes this boundary from the samples. At each positive multiple of
+`control_interval`, consider the final `hold_steps` physics readings
+through that boundary. Skip windows that would include step zero. Every
+reading in a qualifying window must be true. A missing value in a
+required window prevents a pass. Completion values outside the checked
+windows may be null. With `hold_steps=1`, the completion predicate can
+therefore be sampled at the control rate. Record **all protected poses
+at every physics step**, including the baseline.
+
+End exactly at first success or record the entire planned budget. A
+short recording without success, an overrun after success, a gap or
+invalid clock cannot pass. A complete timeout fails the task. An
+environment that terminates on success needs the [v3 contract](#terminal-tasks-v3)
+instead. The Gymnasium and robosuite wrappers reject v4.
+
+## Follow-up evidence
+
+An optional `follow-up.json` holds `faultline.follow-up/1`. Its `primary`
+field contains SHA-256 hashes of the original manifest, physics table and
+context file when present. `procedure` identifies the command routine and
+`seconds` specifies the duration. `samples` contains absolute physics step
+and completion pairs, starting one control interval after the observed
+primary endpoint. The final pair must land on the requested duration.
+This file never supplies a cached verdict. Replacing primary files invalidates
+the association. Checksums cannot authenticate the recorder.
+
+At most 100,000 controls, 86,400 seconds and 4 MiB are accepted per
+follow-up. Missing or inconsistent observations cannot pass. Use the
+[follow-up guide](follow-up.md) to collect and compare the evidence.
+
 ## Terminal tasks v3
 
 [Explicit early success](integrations.md#when-success-ends-an-episode) opts
@@ -87,7 +126,7 @@ Rescoring leaves the saved manifest unchanged. The comparison includes the
 `tilt_rad` rule, normalized `local_up` vector and limit. These rules
 contribute to the scene identity along with the original task. A
 different original task still blocks pairing. This option requires
-v2 or v3 Task recordings with each named body present.
+v2, v3 or v4 Task recordings with each named body present.
 
 ## Placement format v1
 

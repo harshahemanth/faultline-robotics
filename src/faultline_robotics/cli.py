@@ -15,6 +15,7 @@ import pyarrow as pa
 from . import libero, reporting, sweep
 from .controllers import CONTROLLERS
 from .demo import CASES, example, paired_demo
+from .follow_up import FILENAME, gated_verdict, inspect_follow_up, requested_follow_up
 from .scoring import Outcome, Report, TaskReport, score
 from .trace import Task, load, save
 
@@ -43,6 +44,7 @@ def main(argv=None) -> int:
         "robosuite": "robosuite_reach.py",
         "pickplace": "robosuite_pickplace.py",
         "gymnasium": "gymnasium_buttons.py",
+        "follow-up": "mujoco_follow_up.py",
     }
     init = commands.add_parser(
         "init",
@@ -51,7 +53,8 @@ def main(argv=None) -> int:
         "Choose route for placement or drawer for multiple protected objects. "
         "In robosuite 1.4.0 or 1.5.2, choose robosuite for a Panda reach or pickplace to "
         "move a can while protecting three other objects. Choose gymnasium "
-        "to record a MuJoCo task with ten physics steps per action and early success.",
+        "to record a MuJoCo task with ten physics steps per action and early success. "
+        "Choose follow-up to check whether a slider stays in its goal after the motor stops.",
     )
     init.add_argument("--example", choices=tuple(examples), default="route")
     init.add_argument(
@@ -147,7 +150,8 @@ def main(argv=None) -> int:
     grade.add_argument("path", type=Path, metavar="RECORDING", help=recording)
     for command in (view, grade):
         reporting.add_upright(command)
-    for command in (grade, rerun):
+        reporting.add_follow_up(command)
+    for command in (view, grade, rerun):
         command.add_argument("--json", action="store_true", help="print the report as JSON")
     args = parser.parse_args(argv)
     try:
@@ -165,6 +169,8 @@ def main(argv=None) -> int:
                 print(f"Cannot write {args.path} ({error.strerror})", file=sys.stderr)
                 return 2
             print(f"Wrote {args.path}.")
+            if args.example == "follow-up":
+                print("Expect exit 1 when the faster slider coasts out of its goal.")
             if args.example in ("robosuite", "pickplace"):
                 print("Use robosuite 1.4.0 or 1.5.2 with MuJoCo 3.3.7.")
                 if args.example == "robosuite":
@@ -236,11 +242,11 @@ def main(argv=None) -> int:
             else:
                 regression.record(args.case, args.path)
         report: Report
-        terminal = {}
+        terminal: dict[str, object] = {}
         upright = reporting.parse_upright(args)
         if (args.path / "libero.json").is_file():
             if upright:
-                raise ValueError("Upright checks require a v2 or v3 Task recording")
+                raise ValueError("Upright checks require a v2, v3 or v4 Task recording")
             if (args.path / "manifest.json").exists():
                 raise ValueError("Cannot mix tabletop and LIBERO manifests")
             report = libero.rescore(args.path)
@@ -259,6 +265,9 @@ def main(argv=None) -> int:
             else:
                 neighbor = trace.scenario.neighbor
             counts = f"{len(trace.samples)}/{trace.scenario.steps} physics samples"
+            if isinstance(trace.scenario, Task) and trace.scenario.stop_on_success:
+                terminal = {"planned_samples": trace.scenario.steps, "stop_on_success": True}
+                counts += "  |  stop at first successful control"
             if isinstance(trace.scenario, Task) and trace.scenario.early_success_key:
                 terminal = {
                     "planned_samples": trace.scenario.steps,
@@ -271,6 +280,18 @@ def main(argv=None) -> int:
                         f"  |  {reason} at step {trace.end.step}, "
                         f"{trace.scenario.early_success_key}={trace.end.success}"
                     )
+        follow = None
+        verdict = report.verdict
+        if getattr(args, "follow_up_seconds", None) is not None:
+            if not isinstance(report, TaskReport):
+                raise ValueError("Follow-up requires a Task recording")
+            follow = requested_follow_up(args.path, report.completion, args.follow_up_seconds)
+            verdict = gated_verdict(report.verdict, follow)
+            terminal["primary_verdict"] = report.verdict
+        elif args.command == "inspect" and (args.path / FILENAME).is_file():
+            follow = inspect_follow_up(args.path)
+        if follow is not None:
+            terminal["follow_up"] = asdict(follow)
     except ImportError as error:
         extra = {"serve": "server", "sweep": "sim", "demo": "sim"}.get(
             args.command, args.command
@@ -295,15 +316,29 @@ def main(argv=None) -> int:
     if getattr(args, "json", False):
         print(
             json.dumps(
-                {"source": source, "verdict": report.verdict, **asdict(report), **terminal},
+                {"source": source, "verdict": verdict, **asdict(report), **terminal},
                 allow_nan=False,
             )
         )
     else:
         print(f"{source}  |  {counts}")
         print(
-            f"Completion {report.completion}  |  Constraint {report.constraint}  |  Verdict {report.verdict}"
+            f"Completion {report.completion}  |  Constraint {report.constraint}  |  Verdict {verdict}"
         )
+        if follow is not None:
+            scope = "required" if "primary_verdict" in terminal else "informational"
+            print(
+                f"Follow-up {follow.outcome} over {follow.seconds:g} s ({scope})  |  "
+                f"{follow.observed}/{follow.expected} controls  |  {follow.procedure}"
+            )
+            if follow.first_loss_step is not None:
+                print(
+                    f"First loss at step {follow.first_loss_step} (+{follow.first_loss_s:g} s)"
+                )
+            if follow.issue:
+                print(f"Data quality: {follow.issue}")
+            elif follow.at_end is not None:
+                print("Complete at the end" if follow.at_end else "Incomplete at the end")
         if event := report.first_observed:
             print(f"First observed violation at step {event.step} ({event.step * dt:.4f} s)")
             value, limit = reporting.crossing_values(event.value, event.limit)
@@ -339,7 +374,7 @@ def main(argv=None) -> int:
         for issue in report.issues:
             print(f"Data quality: {issue}")
     if args.command in ("rescore", "rerun"):
-        return {Outcome.PASS: 0, Outcome.FAIL: 1, Outcome.INSUFFICIENT_DATA: 2}[report.verdict]
+        return {Outcome.PASS: 0, Outcome.FAIL: 1, Outcome.INSUFFICIENT_DATA: 2}[verdict]
     return 0
 
 

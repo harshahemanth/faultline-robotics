@@ -42,6 +42,7 @@
     </div>
     <div id="stats"></div>
     <div id="totals" class="sub"></div>
+    <div id="insights" aria-label="Matched outcomes" hidden></div>
     <p id="issues" hidden></p>
     <div class="grid">
       <aside>
@@ -55,6 +56,10 @@
             <option value="still_failing">Still failing</option>
             <option value="unchanged">Unchanged</option>
             <option value="inconclusive">Inconclusive</option>
+            <option value="lost">Task lost</option>
+            <option value="gained">Task gained</option>
+            <option value="disturbed">Disturbance</option>
+            <option value="persistence" hidden>Follow-up loss</option>
           </select>
         </div>
         <div id="list"></div>
@@ -68,7 +73,7 @@
       <div class="panel-title"><h2>Attached video</h2><span id="clipName" class="sub"></span><button id="saveClip">Save MP4</button></div>
       <video id="clip" controls playsinline preload="metadata"></video>
     </div>
-    <footer><span id="schema"></span><span>Verdicts use every recorded physics step.</span></footer>
+    <footer><span id="schema"></span><span>Motion checks use every recorded physics step.</span></footer>
   </section>
 </main>
 <dialog id="setup" aria-labelledby="setupTitle">

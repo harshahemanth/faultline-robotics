@@ -14,6 +14,8 @@ holds an action over several physics steps, choose the recorder for its loop.
 | --- | --- |
 | Gymnasium with the standard MuJoCo loop | [GymnasiumRecorder](#gymnasium-with-mujoco) |
 | Meta-World Reach v3 | [Terminal success](#meta-world-reach) |
+| Live MuJoCo after reaching a goal | [First success and one-second follow-up](follow-up.md) |
+| Same controller on two builds | [Match simulator inputs](comparisons.md#compare-simulator-versions) |
 | Native robosuite 1.4.0 or 1.5.2 | [RobosuiteRecorder](#robosuite) |
 | Your own MuJoCo step loop | [MujocoRecorder](#adapt-the-file-to-your-scene) |
 | Custom Gymnasium environment | [Explicit substep callback](#gymnasium-with-physics-substeps) |
@@ -27,7 +29,7 @@ original observation, reward, termination flags and info.
 Start in an empty directory with a Python 3.11+ virtual environment.
 
 ```sh
-python -m pip install 'faultline-robotics[gymnasium]==0.1.0a5'
+python -m pip install 'faultline-robotics[gymnasium]==0.1.0a6'
 faultline-robotics init --example gymnasium
 python gymnasium_buttons.py runs/gymnasium
 ```
@@ -124,7 +126,7 @@ Use a separate environment from robosuite because these examples use
 different MuJoCo versions.
 
 ```sh
-python -m pip install 'faultline-robotics[gymnasium]==0.1.0a5' 'metaworld==3.1.2'
+python -m pip install 'faultline-robotics[gymnasium]==0.1.0a6' 'metaworld==3.1.2'
 ```
 
 ```python
@@ -146,7 +148,7 @@ Panda on robosuite 1.4.0 and 1.5.2 with MuJoCo 3.3.7. To try the
 examples from scratch, start in a fresh Python 3.11 virtual environment.
 
 ```sh
-python -m pip install 'faultline-robotics[sim]==0.1.0a5' 'robosuite==1.5.2' 'mujoco==3.3.7'
+python -m pip install 'faultline-robotics[sim]==0.1.0a6' 'robosuite==1.5.2' 'mujoco==3.3.7'
 ```
 
 robosuite 1.5.2 pulls in Mink 0.0.5, which requires NumPy 1.x. Use
@@ -197,7 +199,7 @@ In an environment that already runs robosuite 1.4.0 or 1.5.2, copy the
 current directory.
 
 ```sh
-python -m pip install faultline-robotics==0.1.0a5
+python -m pip install faultline-robotics==0.1.0a6
 faultline-robotics init --example robosuite
 python robosuite_reach.py runs/robosuite
 ```
@@ -228,7 +230,7 @@ in an environment that runs robosuite 1.4.0 or 1.5.2 with MuJoCo 3.3.7.
 Start in a new working directory.
 
 ```sh
-python -m pip install faultline-robotics==0.1.0a5
+python -m pip install faultline-robotics==0.1.0a6
 faultline-robotics init --example pickplace
 python robosuite_pickplace.py runs/pickplace
 ```
@@ -277,7 +279,7 @@ If you ran [Test your own policy](../README.md#test-your-own-policy), open
 use an empty directory in your activated Python 3.11+ environment.
 
 ```sh
-python -m pip install 'faultline-robotics[sim]==0.1.0a5'
+python -m pip install 'faultline-robotics[sim]==0.1.0a6'
 faultline-robotics init
 python mujoco_pair.py runs/route
 ```
@@ -377,7 +379,7 @@ you need in `observe` without advancing time.
 ## Run a batch of fresh tabletop trials
 
 ```sh
-python -m pip install 'faultline-robotics[sim]==0.1.0a5'
+python -m pip install 'faultline-robotics[sim]==0.1.0a6'
 faultline-robotics sweep bump clean runs/batch --trials 10 --seed 0
 ```
 

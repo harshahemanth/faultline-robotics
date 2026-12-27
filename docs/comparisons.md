@@ -1,4 +1,4 @@
-# Compare two policies
+# Compare policies or simulator versions
 
 Pass the baseline first and the proposed candidate second. Faultline loads
 the original samples and evaluates both policies against the same rules.
@@ -35,6 +35,81 @@ box and be at most 25 MiB. Playback depends on local codec support. The clip
 is supplied by the user and has no effect on the verdict. Review report
 contents and media before sharing them.
 
+## Compare simulator versions
+
+Keep the checkpoint, scene, start assignments, configuration and platform
+fixed. Run the policy in closed loop on each build. By default, a change
+in simulator version blocks the comparison with `INSUFFICIENT_DATA`.
+Select `--mode simulator` when that change is the experiment.
+
+From a checkout, try these recorded ACT runs. The order is deliberate.
+Treat 3.17.0 as the baseline and 3.3.7 as the candidate.
+
+```sh
+faultline-robotics compare examples/libero/3.17.0/A examples/libero/3.3.7/A \
+  --mode simulator --gate regressions --min-pairs 2 --out runs/build-check
+```
+
+Both builds completed both selected tasks. On reset 20 the bottle
+crossed 10 mm only on the candidate, at physics step 3,236. Expect
+exit 1. Reset 03 was already failing. Open `runs/build-check/index.html`.
+These two starts illustrate a regression. They cannot rank simulator builds.
+
+`transitions.completion` in `comparison.json` counts `lost` (baseline only),
+`gained` (candidate only), `both_passed` and `both_failed` on matched cases.
+The `changed` count adds losses and gains. One gain can offset a loss in the
+total while both starts still changed. `transitions.constraint` covers motion
+on every matched case. `constraint_on_shared_successes` restricts that
+calculation to pairs where both tasks completed. The gate always considers
+motion on all matched cases, including timeouts.
+
+### Record your own inputs
+
+Existing recordings with matching task, scene, initial samples, state and
+seed can be compared directly if the other recorded settings agree.
+Simulator builds may compile the same source model differently or produce
+different poses while settling. For that case capture the *inputs* to
+each run before settling. Pass the same source fingerprints to each
+recorder along with the actual model, data, seed and policy ID.
+
+```python
+from faultline_robotics import SimulationInputs, MujocoRecorder
+
+inputs = SimulationInputs.from_bytes(
+    scene=scene_bundle_bytes,      # source scene and every referenced asset
+    start=assigned_state_bytes,    # complete state before settling
+    configuration=settings_bytes,  # controller, preprocessing, other packages
+)
+recorder = MujocoRecorder(
+    model, data, task, completed=is_placed, settled=settled,
+    policy_id=weights_sha256, checkpoint_revision=revision, seed=seed, inputs=inputs,
+)
+```
+
+Use deterministic serializations. Include the instruction, sampling settings,
+controller gains, randomization and sensor transforms. Keep the simulator
+version outside the settings digest. The recorder captures that separately.
+The [slider example](follow-up.md) shows a complete asset-free scene.
+The optional `inputs` and `checkpoint_revision` keywords also work with
+`Context`, `evaluate_mujoco`, `GymnasiumRecorder` and `RobosuiteRecorder`.
+
+- Simulator mode requires two known, different versions of the same
+  engine. A checkpoint, platform, seed, task, configuration or rule
+  mismatch blocks the pair. Unknown builds cannot establish a match.
+- With `SimulationInputs` on both sides, the match uses the source scene
+  and assigned state hashes plus the task and seed. The built-in LIBERO
+  recordings already include the source scene and pre-settle reset identity.
+  `matched_on` shows `assigned` for those cases. The report retains both
+  observed identities and flags differences in `changes.recorded_start_changed`.
+- Without those source identities, both recorded starts and scene identifiers
+  must match exactly. A missing optional revision leaves the policy ID as
+  the producer's checkpoint identifier. Faultline can compare only the
+  settings present in the recordings. Do not reuse a label for different
+  weights or substitute a reset number for the actual state.
+- The default `policy` mode always compares the recorded starts and both
+  builds. When using both modes in CI, make separate comparisons for a
+  checkpoint change and an engine change.
+
 ## What counts as a match
 
 A recording directory contains `manifest.json` or `libero.json` with its
@@ -59,7 +134,7 @@ carries its own run metadata. Synthetic examples are for evaluator checks.
 An ordinary v1 recording without execution context can still be inspected
 and rescored on its own.
 
-- A pair needs compatible formats, simulator runtimes, platform, task,
+- In policy mode a pair needs compatible formats, simulator runtimes, platform, task,
   thresholds, clock, initial state and, when present, seed. Faultline
   compares the sampled step-zero poses as well as the recorded identifiers.
   A shorter LIBERO run can be valid if the native task ended successfully.
@@ -73,7 +148,8 @@ and rescored on its own.
 
 ## How a release is gated
 
-Task completion and motion are evaluated separately. For [Task](tasks.md)
+Task completion and motion are evaluated separately. Optionally require
+[continued success](follow-up.md) after a Task completes. For [Task](tasks.md)
 and LIBERO recordings, each body has two checks, displacement and rotation.
 If a policy fixes one violation but introduces another, the case is
 `regressed` and lists both changes. Other rows are

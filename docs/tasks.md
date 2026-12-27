@@ -24,7 +24,7 @@ Use an empty directory and a Python 3.11+ virtual environment. The
 `sim` extra includes MuJoCo.
 
 ```sh
-python -m pip install 'faultline-robotics[sim]==0.1.0a5'
+python -m pip install 'faultline-robotics[sim]==0.1.0a6'
 faultline-robotics demo drawer
 ```
 
@@ -92,7 +92,7 @@ in your simulator. Never call `mj_step` inside the callback.
 ## Record from another simulator
 
 This short, synthetic example needs only the base package
-(`python -m pip install faultline-robotics==0.1.0a5`). Replace the loop
+(`python -m pip install faultline-robotics==0.1.0a6`). Replace the loop
 with real physics readings in your application.
 
 ```python
@@ -151,7 +151,7 @@ The [MuJoCo example](../examples/upright.py) lives in the repository.
 Run it from the repository root with the `sim` extra installed.
 
 ```sh
-python -m pip install 'faultline-robotics[sim]==0.1.0a5'
+python -m pip install 'faultline-robotics[sim]==0.1.0a6'
 python examples/upright.py runs/bottle
 ```
 
@@ -161,7 +161,8 @@ upright. Only `tip` leans past the 0.2 radian limit (about 11.5°) during
 the turn. Select **bottle tilt** to see when it happened.
 
 Rescore the same v2 Task recordings offline with the base package.
-You can also use this check on [v3 tasks with early success](trace.md#terminal-tasks-v3).
+You can also use this check on [terminal tasks](trace.md#terminal-tasks-v3)
+and [live tasks that stop at first success](trace.md#first-success-tasks-v4).
 The following comparison blocks the change with exit 1.
 
 ```sh

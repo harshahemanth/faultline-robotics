@@ -8,7 +8,7 @@ from typing import TYPE_CHECKING
 
 import numpy as np
 
-from .integration import MujocoRecorder
+from .integration import MujocoRecorder, SimulationInputs
 from .scoring import Report
 from .trace import EpisodeEnd, Scenario, Task
 
@@ -45,11 +45,17 @@ class PhysicsEpisode:
         policy_id: str,
         seed: int,
         settled: bool,
+        inputs: SimulationInputs | None = None,
+        checkpoint_revision: str | None = None,
     ) -> None:
         import mujoco as mj
 
         from .sim import STATE, _valid
 
+        if isinstance(scenario, Task) and scenario.stop_on_success:
+            raise ValueError(
+                "Use stop_on_success in a caller-owned live loop. For a terminating environment use early_success_key."
+            )
         self._interval = scenario.control_interval
         self._horizon = scenario.steps - 1
         if self._horizon % self._interval:
@@ -70,6 +76,8 @@ class PhysicsEpisode:
             policy_id=policy_id,
             seed=seed,
             settled=settled and _valid(data),
+            inputs=inputs,
+            checkpoint_revision=checkpoint_revision,
         )
         self._step = 0
         self._ended = False

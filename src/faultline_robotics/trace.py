@@ -13,6 +13,7 @@ import pyarrow.parquet as pq
 SCHEMA = "faultline.trace/1"
 TASK_SCHEMA = "faultline.trace/2"
 TERMINAL_SCHEMA = "faultline.trace/3"
+FIRST_SUCCESS_SCHEMA = "faultline.trace/4"
 TARGET_XYZ = ("target_x", "target_y", "target_z")
 NEIGHBOR_XYZ = ("neighbor_x", "neighbor_y", "neighbor_z")
 NEIGHBOR_WXYZ = ("neighbor_qw", "neighbor_qx", "neighbor_qy", "neighbor_qz")
@@ -73,6 +74,7 @@ class Task:
     control_interval: int = 20
     hold_steps: int = 1
     early_success_key: str | None = None
+    stop_on_success: bool = False
 
     def __post_init__(self) -> None:
         _name(self.completion_id)
@@ -81,6 +83,13 @@ class Task:
                 raise ValueError("Step counts must be positive integers")
         if self.steps <= self.hold_steps:
             raise ValueError("Need a baseline plus a complete hold window")
+        if type(self.stop_on_success) is not bool:
+            raise ValueError("Expected a boolean stop_on_success")
+        if self.stop_on_success:
+            if self.early_success_key is not None:
+                raise ValueError("Choose a live first-success task or a native terminal task")
+            if (self.steps - 1) % self.control_interval:
+                raise ValueError("A first-success task must end on a control boundary")
         if self.early_success_key is not None:
             _name(self.early_success_key)
             if (self.steps - 1) % self.control_interval:
@@ -148,10 +157,12 @@ class Scenario:
 
 
 def scenario_spec(scenario: Task | Scenario) -> dict:
-    """Keep the original v1/v2 manifests and comparison identities stable."""
+    """Keep the original v1/v2/v3 manifests and comparison identities stable."""
     spec = asdict(scenario)
     if isinstance(scenario, Task) and scenario.early_success_key is None:
         del spec["early_success_key"]
+    if isinstance(scenario, Task) and not scenario.stop_on_success:
+        del spec["stop_on_success"]
     return spec
 
 
@@ -215,7 +226,14 @@ class TaskRecorder:
         self.settled = settled
         self.source = source
         self._names = tuple(rule.body for rule in scenario.protected)
+        self._success_step: int | None = None
+        self._streak = 0
         self._rows: list[tuple[int | bool | float | None, ...]] = []
+
+    @property
+    def success_step(self) -> int | None:
+        """First qualified control boundary for a stop_on_success Task."""
+        return self._success_step
 
     def capture(
         self, step: int, *, completed: bool | np.bool_ | None, poses: Mapping[str, Pose | None]
@@ -233,6 +251,13 @@ class TaskRecorder:
             values.extend(_coords(xyz, 3))
             values.extend(_coords(wxyz, 4))
         self._rows.append((step, None if completed is None else bool(completed), *values))
+        if self.scenario.stop_on_success and self._success_step is None:
+            self._streak = self._streak + 1 if step and completed else 0
+            if (
+                self._streak >= self.scenario.hold_steps
+                and step % self.scenario.control_interval == 0
+            ):
+                self._success_step = step
 
     def finish(self, *, end: EpisodeEnd | None = None) -> Trace:
         return _finish(
@@ -302,6 +327,8 @@ def save(trace: Trace, path: Path) -> None:
     if isinstance(trace.scenario, Task) and trace.scenario.early_success_key is not None:
         meta["schema"] = TERMINAL_SCHEMA
         meta["end"] = asdict(trace.end) if trace.end else None
+    if isinstance(trace.scenario, Task) and trace.scenario.stop_on_success:
+        meta["schema"] = FIRST_SUCCESS_SCHEMA
     pq.write_table(trace.samples, path / "states.parquet", compression="zstd")
     (path / "manifest.json").write_text(json.dumps(meta, indent=2, allow_nan=False) + "\n")
 
@@ -313,16 +340,22 @@ def load(path: Path) -> Trace:
         SCHEMA,
         TASK_SCHEMA,
         TERMINAL_SCHEMA,
+        FIRST_SUCCESS_SCHEMA,
     ):
         raise ValueError("Unsupported trace schema")
     spec = meta.get("scenario")
     multi = meta["schema"] != SCHEMA
     terminal = meta["schema"] == TERMINAL_SCHEMA
+    first_success = meta["schema"] == FIRST_SUCCESS_SCHEMA
     expected = {f.name for f in fields(Task if multi else Scenario)}
     if not terminal:
         expected.discard("early_success_key")
+    if not first_success:
+        expected.discard("stop_on_success")
     if not isinstance(spec, dict) or set(spec) != expected:
         raise ValueError("Missing or unrecognized scenario fields")
+    if first_success and spec["stop_on_success"] is not True:
+        raise ValueError("First-success task requires stop_on_success")
     end = None
     if terminal:
         if "end" not in meta or spec["early_success_key"] is None:

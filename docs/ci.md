@@ -61,7 +61,18 @@ the following step. To try it, run a workflow from your own checkout with
 The Action uses the same gates as the CLI. Keep `gate: all` to block every
 candidate failure. The warning above also applies to `gate: regressions`.
 
-For [v2 or v3 Task recordings](tasks.md#allow-spin-and-catch-tilt), the
+Version `0.1.0a6` adds two optional inputs that match the CLI.
+
+| Input | Default | Use |
+| --- | --- | --- |
+| `mode` | `policy` | Select `simulator` only for [one policy on different engine versions](comparisons.md#compare-simulator-versions). |
+| `follow-up-seconds` | empty | Set `"1"` to require [one second of recorded follow-up checks](follow-up.md) on every successful Task. |
+
+Both options work together. A follow-up needs new observations from the
+live run. CI reads those observations offline. A duration mismatch, missing
+evidence or different command procedure makes the comparison inconclusive.
+
+For [v2, v3 or v4 Task recordings](tasks.md#allow-spin-and-catch-tilt), the
 Action accepts an optional `upright` input starting with 0.1.0a4.
 It replaces the named bodies' full rotation checks with tilt limits
 from local +Z to world +Z. Give one body and limit in radians per line.

@@ -39,7 +39,9 @@ def test_pinned_actions_and_permissions():
     assert "checkout" not in comment["steps"][0]["uses"]
 
 
-def run_score_step(tmp_path, before, after, *, minimum=1, clip="", upright=""):
+def run_score_step(
+    tmp_path, before, after, *, minimum=1, clip="", upright="", mode="policy", follow=""
+):
     if not shutil.which("bash"):
         pytest.skip("Bash runner required")
     # The composite action invokes an isolated, installed package.
@@ -65,6 +67,8 @@ def run_score_step(tmp_path, before, after, *, minimum=1, clip="", upright=""):
         RULE="all",
         CLIP=clip,
         UPRIGHT=upright,
+        COMPARISON_MODE=mode,
+        FOLLOW_UP_SECONDS=follow,
     )
     subprocess.run(["bash", "scripts/action.sh"], cwd=ROOT, check=True, env=env)
     outputs = dict(line.split("=", 1) for line in out.read_text().splitlines())
@@ -186,6 +190,67 @@ def test_documented_regression_uses_the_recorded_evidence():
     expected = markdown(report).splitlines()
     documented = (ROOT / "docs/ci.md").read_text().split("#### Faultline · FAIL", 1)[1]
     assert [line for line in documented.splitlines() if line] == [s for s in expected[1:] if s]
+
+
+def test_simulator_step_and_summary(tmp_path):
+    base = Path("examples/libero")
+    out, summary = run_score_step(
+        tmp_path, base / "3.17.0/A", base / "3.3.7/A", minimum=2, mode="simulator"
+    )
+    assert out["status"] == "1" and out["verdict"] == "FAIL"
+    assert "Same policy ID" in summary
+    counts = json.loads(out["counts"])
+    assert counts["simulator"] and counts["candidate_version"] == "3.3.7"
+    assert "Simulator comparison · 3.17.0 → 3.3.7" in mock_comment(counts, exists=False)
+
+
+def test_follow_up_step_and_summary(tmp_path):
+    from faultline_robotics import FollowUpRecorder
+
+    for name in ("a", "b"):
+        task = Task(3, "test", (MotionLimit("cup"),), dt=0.01, control_interval=2)
+        recorder = TaskRecorder(task, settled=True, source="action")
+        for i in range(3):
+            recorder.capture(i, completed=i == 2, poses={"cup": ((0, 0, 0), (1, 0, 0, 0))})
+        Context("sim", "1", "cpu", "task", "start", 2, name).save(
+            recorder.finish(), tmp_path / name
+        )
+        tail = FollowUpRecorder(tmp_path / name, procedure="hold")
+        for step in tail.steps:
+            tail.capture(step, completed=name == "a" or step == 4)
+        tail.save()
+    out, summary = run_score_step(tmp_path, tmp_path / "a", tmp_path / "b", follow="1")
+    counts = json.loads(out["counts"])
+    assert out["status"] == "1" and counts["candidate_lost_at_end"] == 1
+    assert "lost completion" in summary
+    assert "1 incomplete at 1 s" in mock_comment(counts, exists=False)
+
+
+def test_paired_counts_in_comment_are_numeric_and_bounded():
+    counts = dict(
+        regressed=17,
+        improved=16,
+        still_failing=20,
+        candidate_failed=37,
+        paired=500,
+        total=500,
+        inconclusive=0,
+        simulator=True,
+        baseline_version="3.3.7",
+        candidate_version="@untrusted",
+        completion_lost=17,
+        completion_gained=16,
+        follow_up_seconds=1,
+        candidate_follow_up_failed=5,
+        candidate_lost_at_end=5,
+        candidate_follow_up_checked=463,
+    )
+    body = mock_comment(counts, exists=True)
+    assert "33 of 500 starts · 17 lost · 16 gained" in body
+    assert "5 of 463 successful tasks" in body and "@untrusted" not in body
+    counts.update(completion_lost=501, candidate_lost_at_end=7)
+    guarded = mock_comment(counts, exists=False)
+    assert "Task outcomes changed" not in guarded and "lost completion" not in guarded
 
 
 @pytest.mark.parametrize(

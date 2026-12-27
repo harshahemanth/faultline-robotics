@@ -5,6 +5,7 @@ from __future__ import annotations
 import hashlib
 import json
 import platform as host
+import re
 from collections.abc import Callable
 from dataclasses import asdict, dataclass, fields
 from pathlib import Path
@@ -12,13 +13,43 @@ from typing import TYPE_CHECKING
 
 import numpy as np
 
+from .follow_up import FollowUp, FollowUpRecorder
 from .scoring import Report, score
-from .trace import EpisodeEnd, Recorder, Scenario, Task, TaskRecorder, save
+from .trace import EpisodeEnd, Recorder, Scenario, Task, TaskRecorder, load, save
 
 if TYPE_CHECKING:
     import mujoco as mj
 
 CONTEXT_SCHEMA = "faultline.context/1"
+
+
+@dataclass(frozen=True)
+class SimulationInputs:
+    """Fingerprints of the inputs shared by two simulator builds, before settling.
+
+    Include all scene assets, the assigned initial state, and all other execution
+    settings (policy preprocessing, controllers, platform dependencies, etc.).
+    Use a stable serialization that does not include the simulator version.
+    """
+
+    scene_sha256: str
+    start_sha256: str
+    configuration_sha256: str
+
+    def __post_init__(self) -> None:
+        for value in (self.scene_sha256, self.start_sha256, self.configuration_sha256):
+            if not isinstance(value, str) or not re.fullmatch("[0-9a-f]{64}", value):
+                raise ValueError("Simulation inputs must be lowercase SHA-256 digests")
+
+    @classmethod
+    def from_bytes(
+        cls, *, scene: bytes, start: bytes, configuration: bytes
+    ) -> SimulationInputs:
+        """Hash canonical bytes locally. Only the digests go into the recording."""
+        inputs = (scene, start, configuration)
+        if not all(isinstance(value, bytes) and value for value in inputs):
+            raise ValueError("Supply nonempty bytes for scene, start and configuration")
+        return cls(*(hashlib.sha256(value).hexdigest() for value in inputs))
 
 
 @dataclass(frozen=True)
@@ -32,12 +63,18 @@ class Context:
     start: str
     seed: int
     policy: str
+    inputs: SimulationInputs | None = None
+    checkpoint_revision: str | None = None
 
     def __post_init__(self):
         if type(self.seed) is not int or self.seed < 0:
             raise ValueError("Expected a nonnegative integer seed")
+        if self.inputs is not None and not isinstance(self.inputs, SimulationInputs):
+            raise ValueError("Expected SimulationInputs")
         for f in fields(self):
-            if f.name == "seed":
+            if f.name in ("seed", "inputs") or (
+                f.name == "checkpoint_revision" and self.checkpoint_revision is None
+            ):
                 continue
             value = getattr(self, f.name)
             if not isinstance(value, str) or not value.strip() or len(value) > 256:
@@ -45,11 +82,18 @@ class Context:
                     f"Expected a nonempty {f.name} identifier of up to 256 characters"
                 )
 
+    def _serialize(self) -> str:
+        info = {"schema": CONTEXT_SCHEMA, **asdict(self)}
+        if self.inputs is None:
+            del info["inputs"]
+        if self.checkpoint_revision is None:
+            del info["checkpoint_revision"]
+        return json.dumps(info, indent=2) + "\n"
+
     def save(self, trace, path):
         """Store an episode with a context sidecar. Existing paths are never replaced."""
         save(trace, path)
-        info = {"schema": CONTEXT_SCHEMA, **asdict(self)}
-        (Path(path) / "context.json").write_text(json.dumps(info, indent=2) + "\n")
+        (Path(path) / "context.json").write_text(self._serialize())
 
 
 class LeRobotPolicy:
@@ -122,6 +166,8 @@ class MujocoRecorder:
         policy_id: str,
         seed: int,
         settled: bool,
+        inputs: SimulationInputs | None = None,
+        checkpoint_revision: str | None = None,
     ) -> None:
         import mujoco as mj
 
@@ -156,6 +202,8 @@ class MujocoRecorder:
             start=hashlib.sha256(integration_state(model, data).tobytes()).hexdigest(),
             seed=seed,
             policy=policy_id,
+            inputs=inputs,
+            checkpoint_revision=checkpoint_revision,
         )
         self._model = model
         self._data = data
@@ -163,6 +211,8 @@ class MujocoRecorder:
         self._completed = completed
         self._start = float(data.time)
         self._active = settled and _valid(data)
+        self._saved: Path | None = None
+        self._final_state: bytes | None = None
         self._recorder: Recorder | TaskRecorder
         if isinstance(scenario, Task):
             self._recorder = TaskRecorder(
@@ -175,6 +225,11 @@ class MujocoRecorder:
     def settled(self) -> bool:
         """Whether the initial state was settled and free from simulator errors."""
         return self._recorder.settled
+
+    @property
+    def success_step(self) -> int | None:
+        """Stop at this step when a Task requests first-success capture."""
+        return self._recorder.success_step if isinstance(self._recorder, TaskRecorder) else None
 
     def capture(self, step: int) -> bool:
         """Copy current poses. A simulator warning or clock error ends this recording."""
@@ -198,6 +253,10 @@ class MujocoRecorder:
                 body = self._data.body(limit.body)
                 poses[limit.body] = (body.xpos, body.xquat)
             self._recorder.capture(step, completed=self._completed(self._data), poses=poses)
+            if step == self._recorder.scenario.steps - 1 or step == self.success_step:
+                from .sim import integration_state
+
+                self._final_state = integration_state(self._model, self._data).tobytes()
         else:
             assert self._released is not None
             capture_pose(self._model, self._data, self._recorder, step, released=self._released)
@@ -221,7 +280,56 @@ class MujocoRecorder:
                 raise ValueError("Cannot confirm termination after an interrupted recording")
             trace = self._recorder.finish(end=end)
         self._context.save(trace, output)
+        self._saved = Path(output).absolute()
         return score(trace)
+
+    def follow_up(
+        self,
+        advance: Callable[[], None],
+        *,
+        procedure: str,
+        seconds: float = 1.0,
+    ) -> FollowUp:
+        """Observe a live Task after save. The caller advances one control per call.
+
+        Supply the same declared command procedure for both policies. Only use
+        when the simulator can legally continue, never after termination or reset.
+        A broken clock or simulator warning stops collection and saves partial data.
+        """
+        import mujoco as mj
+
+        from .sim import _valid, integration_state
+
+        if self._saved is None or self._completed is None or not callable(advance):
+            raise ValueError("Save a Task first and supply a control-interval callback")
+        follow = FollowUpRecorder(self._saved, procedure=procedure, seconds=seconds)
+        saved = load(self._saved)
+        context = self._saved / "context.json"
+        if (
+            not self._active
+            or not _valid(self._data)
+            or self._final_state != integration_state(self._model, self._data).tobytes()
+            or not context.is_file()
+            or context.read_text() != self._context._serialize()
+            or saved.source != self._recorder.source
+            or saved.scenario != self._recorder.scenario
+            or not saved.samples.equals(self._recorder.finish().samples)
+        ):
+            raise ValueError("The simulation or saved Task changed before follow-up")
+        for step in follow.steps:
+            advance()
+            expected = self._start + step * saved.scenario.dt
+            if (
+                not _valid(self._data)
+                or not np.isclose(self._data.time, expected, atol=1e-9, rtol=0)
+                or not np.isclose(
+                    self._model.opt.timestep, saved.scenario.dt, atol=1e-12, rtol=0
+                )
+            ):
+                break
+            mj.mj_kinematics(self._model, self._data)
+            follow.capture(step, completed=self._completed(self._data))
+        return follow.save()
 
 
 def evaluate_mujoco(
@@ -238,6 +346,8 @@ def evaluate_mujoco(
     policy_id,
     seed,
     settled,
+    inputs=None,
+    checkpoint_revision=None,
 ):
     """Run from a caller-prepared start, hold each action for one control interval.
 
@@ -257,6 +367,8 @@ def evaluate_mujoco(
         policy_id=policy_id,
         seed=seed,
         settled=settled,
+        inputs=inputs,
+        checkpoint_revision=checkpoint_revision,
     )
     if recorder.settled and callable(getattr(policy, "reset", None)):
         policy.reset()
@@ -265,6 +377,6 @@ def evaluate_mujoco(
             if (step - 1) % scenario.control_interval == 0:
                 apply_action(data, policy(observe(data)))
             mj.mj_step(model, data)
-            if not recorder.capture(step):
+            if not recorder.capture(step) or recorder.success_step is not None:
                 break
     return recorder.save(output)

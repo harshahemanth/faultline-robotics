@@ -46,12 +46,63 @@
     return {...metric, format};
   }
 
+  function showInsights(data) {
+    const panel = $("insights");
+    panel.replaceChildren();
+    const task = data.transitions?.completion;
+    const simulator = data.mode === "simulator";
+    const follow = data.follow_up_seconds;
+    $("filter").querySelector('[value="persistence"]').hidden = !follow;
+    panel.hidden = !task || !data.paired || (!simulator && !follow && !task.changed);
+    if (panel.hidden) return;
+    const {counts:c} = data;
+    function jump(parent, text, filter, tone, count) {
+      const active = data.total > 1 && count > 0;
+      const chip = el(active ? "button" : "span", count ? tone : "neutral", text);
+      if (active) chip.onclick = () => {
+        $("query").value = "";
+        $("filter").value = filter;
+        listCases();
+        $("filter").focus();
+      };
+      parent.append(chip);
+    }
+    function group(title) {
+      const block = el("div", "insight");
+      block.append(el("div","sub",title));
+      const row = el("div","insight-row");
+      block.append(row);
+      panel.append(block);
+      return row;
+    }
+    const shifts = group("Task outcome changed on " + task.changed + " of " + task.paired + " starts");
+    jump(shifts, task.lost + " lost", "lost", "bad", task.lost);
+    jump(shifts, task.gained + " gained", "gained", "good", task.gained);
+    function fraction(side, numerator, denominator) {
+      const n = c[side + denominator];
+      return n ? c[side + numerator] + " / " + n : "—";
+    }
+    const disturbed = group("Motion failures on completed tasks");
+    const motion = side => fraction(side, "_completed_with_motion_failure", "_completion_passed");
+    jump(disturbed, motion("baseline") + " → " + motion("candidate"), "disturbed", "",
+      c.baseline_completed_with_motion_failure + c.candidate_completed_with_motion_failure);
+    if (follow) {
+      const loss = side => fraction(side, "_follow_up_failed", "_follow_up_checked");
+      const persistence = group("Lost completion during " + follow + " s");
+      jump(persistence, loss("baseline") + " → " + loss("candidate"), "persistence", "",
+        c.baseline_follow_up_failed + c.candidate_follow_up_failed);
+      persistence.append(el("span","sub","At end  " + c.baseline_lost_at_end + " → " + c.candidate_lost_at_end));
+    }
+  }
+
   function render(data) {
     report = data;
     $("report").hidden = $("download").hidden = false;
     $("report").classList.toggle("one-pair", data.total === 1);
     $("empty").hidden = true;
-    const {baseline, candidate} = data.labels;
+    const builds = data.mode === "simulator" && data.cases.find(row => !row.problem)?.changes;
+    const baseline = builds ? builds.baseline_engine : data.labels.baseline;
+    const candidate = builds ? builds.candidate_engine : data.labels.candidate;
     $("baseline").textContent = baseline;
     $("candidate").textContent = candidate;
     document.title = "Faultline · " + baseline + " → " + candidate;
@@ -66,6 +117,8 @@
       const task = data.cases[0].candidate.completion_id;
       $("totals").textContent = task ? "Completion check · " + task : "One matched start";
     }
+    if (builds) $("totals").textContent += "   ·   Same policy ID";
+    showInsights(data);
     for (const [name, value, tone] of [
       ["Matched cases", data.paired, ""], ["Regressed", counts.regressed, "bad"],
       ["Improved", counts.improved, "good"], ["Still failing", counts.still_failing, "bad"],
@@ -92,10 +145,21 @@
     $("list").scrollTop = 0;
   }
 
+  function matches(row, filter) {
+    if (filter === "all" || filter === row.change) return true;
+    if (row.problem) return false;
+    const {baseline:a, candidate:b} = row;
+    if (filter === "lost") return a.completion === "PASS" && b.completion === "FAIL";
+    if (filter === "gained") return a.completion === "FAIL" && b.completion === "PASS";
+    if (filter === "disturbed") return [a,b].some(side => side.completion === "PASS" && side.constraint === "FAIL");
+    if (filter === "persistence") return [a,b].some(side => side.follow_up?.outcome === "FAIL");
+    return false;
+  }
+
   function listCases() {
     const filter = $("filter").value;
     const query = $("query").value.toLowerCase().trim();
-    const visible = rows.filter(row => (filter === "all" || row.change === filter) &&
+    const visible = rows.filter(row => matches(row,filter) &&
       row.case.toLowerCase().includes(query));
     $("resultCount").textContent = visible.length + " of " + rows.length;
     const list = $("list");
@@ -154,6 +218,13 @@
     if (b.completion_failed_step != null) {
       messages.push("The candidate's completion signal was false at step " + b.completion_failed_step + " in the final hold window.");
     }
+    for (const [name,run] of [["Baseline",a],["Candidate",b]]) {
+      const result = run.follow_up;
+      if (!result || result.first_loss_step == null) continue;
+      messages.push(name + " lost completion after " + time(result.first_loss_s) +
+        " (step " + result.first_loss_step + ") and " +
+        (result.at_end ? "recovered by the last check." : "was still incomplete at the last check."));
+    }
     if (row.motion_changes?.length) {
       for (const [change, verb] of [["regressed","New violation"],["improved","Fixed"]]) {
         const changes = row.motion_changes.filter(item => item.change === change);
@@ -196,6 +267,14 @@
     const {baseline:a, candidate:b, identity} = row;
     if (row.problem) {
       const notes = [row.problem];
+      if (row.changes) {
+        const d = row.changes;
+        if (d.simulator_changed) notes.push(d.baseline_engine + " → " + d.candidate_engine);
+        const changed = [["policy","policy"], ["environment","environment"],
+          ["configuration","configuration"], ["scene","scene or rules"], ["start","start or seed"]]
+          .filter(([field]) => d[field + "_changed"]).map(([,name]) => name);
+        if (changed.length) notes.push("Changed " + changed.join(", "));
+      }
       for (const side of ["baseline", "candidate"]) {
         for (const issue of row[side]?.issues || []) notes.push(side + " · " + issue);
       }
@@ -206,9 +285,28 @@
     }
     const first = b.first_observed || a.first_observed;
     const taskView = a.task && b.task && !first && (a.completion === "FAIL" || b.completion === "FAIL");
-    const info = el("div","provenance",identity.engine + "   /   " + (1000 * b.dt).toLocaleString("en-US",{maximumSignificantDigits:5}) +
+    const builds = row.changes?.version_changed ? identity.engine + " → " + row.changes.candidate_engine : identity.engine;
+    const info = el("div","provenance",builds + "   /   " + (1000 * b.dt).toLocaleString("en-US",{maximumSignificantDigits:5}) +
       " ms per step   /   " + b.samples.toLocaleString("en-US") + " candidate samples");
+    if (row.candidate_identity) {
+      const ids = [identity,row.candidate_identity];
+      const text = (name, read) => {
+        const values = ids.map(read);
+        if (values.some(value => value != null)) {
+          info.append(el("div","",name + "  " + (values[0] === values[1] ? values[0] :
+            values.map(value => value ?? "unknown").join(" → "))));
+        }
+      };
+      text("Seed", id => id.seed);
+      text("Checkpoint", id => id.checkpoint_revision?.slice(0,12));
+      text("Initial state", id => id.initial_state_sha256?.slice(0,12));
+      if (row.matched_on === "assigned" && row.changes.recorded_start_changed) {
+        info.append(el("div","","Same assigned reset, different recorded start"));
+      }
+      if (row.procedure) info.append(el("div","","Follow-up  " + row.procedure));
+    }
     if (!row.problem && !taskView && a.checks && b.checks) {
+      if (a.follow_up?.timeline || b.follow_up?.timeline) showFollowUp(box, a, b);
       showChecks(box, row);
       box.append(info);
       return;
@@ -262,6 +360,37 @@
     box.append(table,info);
   }
 
+  function showFollowUp(box, a, b) {
+    const panel = el("div","continuation");
+    const heading = el("div","reading");
+    heading.append(el("strong","","After task completion"),
+      el("span","sub","0 → +" + report.follow_up_seconds + " s"));
+    panel.append(heading);
+    for (const [name, run] of [["Baseline",a],["Candidate",b]]) {
+      const follow = run.follow_up;
+      const row = el("div","control-row");
+      row.append(el("span","sub",name));
+      if (follow?.timeline) {
+        const strip = el("div","control-strip");
+        strip.setAttribute("role","img");
+        strip.setAttribute("aria-label", name + " · " + follow.observed + " controls · " +
+          (follow.first_loss_step == null ? "Complete throughout" : "First loss after " + time(follow.first_loss_s)));
+        Array.from(follow.timeline).forEach((bit,i) => {
+          const mark = el("span",bit === "1" ? "held" : "lost");
+          mark.title = name + " · +" + time(follow.seconds*(i+1)/follow.expected) +
+            (bit === "1" ? " · Complete" : " · Incomplete");
+          strip.append(mark);
+        });
+        row.append(strip);
+      } else {
+        row.append(el("span","sub","No primary success"));
+      }
+      panel.append(row);
+    }
+    panel.append(el("div","sub","Each mark is one control check. Short orange marks indicate lost completion."));
+    box.append(panel);
+  }
+
   function showChecks(box, row) {
     const {baseline:a, candidate:b} = row;
     const key = check => JSON.stringify([check.body, check.rule]);
@@ -287,6 +416,17 @@
     completion.append(el("th","","Task completion"));
     for (const run of [a,b]) completion.append(el("td",tag(run.completion),run.completion));
     table.append(header,completion);
+    if (a.follow_up || b.follow_up) {
+      const through = el("tr"), endpoint = el("tr");
+      through.append(el("th","","Stayed complete for " + report.follow_up_seconds + " s"));
+      endpoint.append(el("th","","Complete at +" + report.follow_up_seconds + " s"));
+      for (const run of [a,b]) {
+        const follow = run.follow_up;
+        through.append(el("td",follow ? tag(follow.outcome) : "neutral",follow?.outcome || "—"));
+        endpoint.append(el("td","",!follow ? "—" : follow.at_end ? "Yes" : "No"));
+      }
+      table.append(through,endpoint);
+    }
     box.append(heading,graph,reading,table);
     const buttons = new Map();
     function select(check) {
@@ -302,6 +442,13 @@
         first.step === 0 ? " · " + who + " exceeded the limit at step 0 (initial pose)" :
         " · " + who + " crossed at step " + first.step + " (" +
         time(first.step * (check.first_observed ? b : a).dt) + ")");
+      const failed = check.first_observed ? check : before;
+      if (failed.intervals_above_limit) {
+        const n = failed.intervals_above_limit;
+        reading.textContent += " · " + n + (n === 1 ? " excursion" : " excursions") +
+          " · " + failed.samples_above_limit + " samples above the limit" +
+          (failed.above_limit_at_end ? " · Above at the end" : " · Back within the limit at the end");
+      }
       if (check.rule === "tilt_rad" && check.local_up) {
         if (first) reading.textContent += " · Measured " + format(first.value);
         const axis = check.local_up.map(v => Number(v.toPrecision(4))).join(", ");

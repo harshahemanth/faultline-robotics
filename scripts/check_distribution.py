@@ -130,6 +130,7 @@ def check_install(artifact: Path) -> None:
             ("robosuite", "robosuite_reach.py"),
             ("gymnasium", "gymnasium_buttons.py"),
             ("pickplace", "robosuite_pickplace.py"),
+            ("follow-up", "mujoco_follow_up.py"),
         ):
             run(cli, "init", "--example", name)
             assert (work / filename).read_bytes() == (
@@ -171,6 +172,7 @@ def quickstart_commands() -> tuple[str, str, str, str]:
         f"python -m pip install '{DIST}[server]=={VERSION}'\n{DIST} serve --root faultline-demo"
     )
     drawer = f"python -m pip install '{DIST}[sim]=={VERSION}'\n{DIST} demo drawer"
+    follow = f"{DIST} init --example follow-up\npython mujoco_follow_up.py runs/follow-up"
     panda = (
         f"python -m pip install {DIST}=={VERSION}\n"
         f"{DIST} init --example robosuite\n"
@@ -193,8 +195,9 @@ def quickstart_commands() -> tuple[str, str, str, str]:
         for baseline, candidate, output, _, _ in COMPARISONS
     )
     for filename, blocks in (
-        ("README.md", (demo, gymnasium, route, drawer, *checks)),
-        ("PYPI.md", (demo, gymnasium, route, dashboard, drawer, *checks)),
+        ("README.md", (demo, gymnasium, route, drawer, follow, *checks)),
+        ("PYPI.md", (demo, gymnasium, route, dashboard, drawer, follow, *checks)),
+        ("docs/follow-up.md", (f"python -m pip install '{DIST}[sim]=={VERSION}'\n{follow}",)),
         ("docs/tasks.md", (drawer,)),
         (
             "docs/integrations.md",
@@ -332,6 +335,22 @@ def check_quickstart(wheel: Path) -> None:
             assert regression["verdict"] == "FAIL" and regression["counts"]["regressed"] == 1
             assert regression["cases"][0]["candidate"]["first_observed"]["step"] == step
         check_comparisons(work, work / ".venv/bin" / DIST, env)
+        follow = subprocess.run(
+            [
+                "bash",
+                "-euc",
+                f"{activate}\n{DIST} init --example follow-up\n"
+                "python mujoco_follow_up.py runs/follow-up",
+            ],
+            cwd=work,
+            env=env,
+        )
+        assert follow.returncode == 1
+        checked = json.loads((work / "runs/follow-up/report/comparison.json").read_text())
+        assert checked["verdict"] == "FAIL"
+        assert checked["transitions"]["completion"]["both_passed"] == 1
+        assert checked["transitions"]["follow_up"]["lost"] == 1
+        assert checked["cases"][0]["candidate"]["follow_up"]["first_loss_step"] == 175
         page = (work / "faultline-drawer/index.html").read_text(encoding="utf-8")
         assert "connect-src 'none'" in page
         demo_data = json.loads(page.split('id="data">', 1)[1].split("</script>", 1)[0])

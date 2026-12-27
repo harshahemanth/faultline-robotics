@@ -66,13 +66,39 @@ class TaskReport(Report):
     completion_failed_step: int | None = None
 
 
+def _first_success(trace: Trace, task: Task, steps: np.ndarray) -> tuple[int | None, bool]:
+    """Recompute the earliest complete hold window ending on a control boundary.
+
+    Only these windows need success observations. A one-step window therefore
+    supports a native signal that exists only at the control rate. Pose samples
+    are always required at every physics step. Step zero is never in a window.
+    """
+    if int(steps[-1]) + 1 != len(steps):
+        # A non-contiguous clock cannot establish a valid early stopping point.
+        return None, True
+    boundaries = steps[task.control_interval :: task.control_interval]
+    boundaries = boundaries[boundaries >= task.hold_steps]
+    if not len(boundaries):
+        return None, False
+    signals = trace.samples["completed"]
+    previous = boundaries - task.hold_steps
+    # Subtract cumulative counts through the tick immediately before each window.
+    missing = np.cumsum(signals.is_null().to_numpy())
+    unconfirmed = np.cumsum(~signals.fill_null(False).to_numpy())
+    passed = boundaries[unconfirmed[boundaries] == unconfirmed[previous]]
+    return (
+        int(passed[0]) if len(passed) else None,
+        bool(np.any(missing[boundaries] != missing[previous])),
+    )
+
+
 def score(trace: Trace, *, upright: UprightRules = ()) -> Report:
     """Score a trace, optionally replacing selected Task rotation limits with tilt."""
     scenario = trace.scenario
     overrides = {rule.body: rule for rule in upright_rules(upright)}
     if overrides:
         if not isinstance(scenario, Task):
-            raise ValueError("Upright checks require a v2 or v3 Task recording")
+            raise ValueError("Upright checks require a v2, v3 or v4 Task recording")
         unknown_bodies = overrides.keys() - {limit.body for limit in scenario.protected}
         if unknown_bodies:
             raise ValueError(f"Unknown protected body for upright check: {min(unknown_bodies)}")
@@ -93,6 +119,16 @@ def score(trace: Trace, *, upright: UprightRules = ()) -> Report:
     issues = []
     expected = scenario.steps
     end = trace.end
+    missing_signal = (
+        bool(samples["completed"].null_count) if isinstance(scenario, Task) else False
+    )
+    if isinstance(scenario, Task) and scenario.stop_on_success:
+        first, missing_signal = _first_success(trace, scenario, steps)
+        if first is not None:
+            if first != steps[-1]:
+                issues.append(f"primary recording continued past first success at step {first}")
+            else:
+                expected = first + 1
     if end is not None:
         if end.step != steps[-1]:
             issues.append("terminal step does not match the last physics sample")
@@ -133,14 +169,14 @@ def score(trace: Trace, *, upright: UprightRules = ()) -> Report:
     window = steps >= expected - scenario.hold_steps
     if isinstance(scenario, Task):
         signals = samples["completed"]
-        if signals.null_count:
+        if missing_signal:
             issues.append("missing task completion signal")
         # A null is not evidence of failure, but prevents a pass.
         failed = steps[window & ~signals.fill_null(True).to_numpy()]
         completion = unknown
         if len(failed):
             completion = Outcome.FAIL
-        elif complete and not signals.null_count:
+        elif complete and not missing_signal:
             completion = Outcome.PASS
         checks: list[MotionCheck] = []
         for limit in scenario.protected:

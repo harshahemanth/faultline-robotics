@@ -15,7 +15,7 @@ The API may change during the alpha.
 ```sh
 python3 -m venv .venv
 source .venv/bin/activate
-python -m pip install faultline-robotics==0.1.0a5
+python -m pip install faultline-robotics==0.1.0a6
 faultline-robotics demo
 ```
 
@@ -70,7 +70,7 @@ to capture each physics step inside a single standard `MujocoEnv`.
 Try the editable button example in your quickstart environment.
 
 ```sh
-python -m pip install 'faultline-robotics[gymnasium]==0.1.0a5'
+python -m pip install 'faultline-robotics[gymnasium]==0.1.0a6'
 faultline-robotics init --example gymnasium
 python gymnasium_buttons.py runs/gymnasium
 ```
@@ -92,7 +92,7 @@ Continue in the same environment. The `sim` extra installs MuJoCo.
 loop to `mujoco_pair.py` in the current directory.
 
 ```sh
-python -m pip install 'faultline-robotics[sim]==0.1.0a5'
+python -m pip install 'faultline-robotics[sim]==0.1.0a6'
 faultline-robotics init
 python mujoco_pair.py runs/route
 ```
@@ -134,7 +134,7 @@ must stay open at least 150 mm for the final 50 ms. The milk and the
 glass have separate displacement and rotation limits.
 
 ```sh
-python -m pip install 'faultline-robotics[sim]==0.1.0a5'
+python -m pip install 'faultline-robotics[sim]==0.1.0a6'
 faultline-robotics demo drawer
 ```
 
@@ -147,6 +147,24 @@ To allow spin and limit how far a bottle can tip, rescore a Task with
 [`--upright bottle 0.2`](https://github.com/harshahemanth/faultline-robotics/blob/main/docs/tasks.md#allow-spin-and-catch-tilt).
 The limit is in radians.
 
+## Check what happens after success
+
+With the `sim` extra installed, run this MuJoCo example from an empty directory.
+
+```sh
+faultline-robotics init --example follow-up
+python mujoco_follow_up.py runs/follow-up
+```
+
+Both sliders reach the goal. The faster one coasts out 0.10 seconds after
+the motor switches off. Expect exit 1 and open `runs/follow-up/report/index.html`.
+Use [follow-up checks](https://github.com/harshahemanth/faultline-robotics/blob/main/docs/follow-up.md)
+only when the simulator can legally continue.
+
+To check a simulator upgrade with the policy held fixed, use
+[`compare --mode simulator`](https://github.com/harshahemanth/faultline-robotics/blob/main/docs/comparisons.md#compare-simulator-versions).
+The report counts lost and gained tasks separately even if the total stays the same.
+
 ## Other tools
 
 Install the `server` extra, then use `serve` to start the
@@ -154,7 +172,7 @@ Install the `server` extra, then use `serve` to start the
 for the recordings from the quickstart.
 
 ```sh
-python -m pip install 'faultline-robotics[server]==0.1.0a5'
+python -m pip install 'faultline-robotics[server]==0.1.0a6'
 faultline-robotics serve --root faultline-demo
 ```
 

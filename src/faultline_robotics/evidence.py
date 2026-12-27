@@ -24,6 +24,7 @@ DATA_FILES = (
     "libero.json",
     "poses.parquet",
     "actions.parquet",
+    "follow-up.json",
 )
 
 
@@ -49,16 +50,77 @@ class Identity:
     policy: str
     engine: str
     reset: str | None = None
+    simulator: str | None = None
+    version: str | None = None
+    environment: str | None = None
+    configuration: str | None = None
+    input_scene: str | None = None
+    input_start: str | None = None
+    seed: int | None = None
+    checkpoint_revision: str | None = None
+    initial_state_sha256: str | None = None
 
     def describe(self):
-        return asdict(self)
+        return {
+            name: getattr(self, name)
+            for name in (
+                "family",
+                "runtime",
+                "scene",
+                "start",
+                "policy",
+                "engine",
+                "reset",
+                "version",
+                "seed",
+                "checkpoint_revision",
+                "initial_state_sha256",
+            )
+        }
+
+    @property
+    def assigned_scene(self) -> str:
+        return self.input_scene or self.scene
+
+    @property
+    def assigned_start(self) -> str:
+        return self.input_start or self.start
+
+    def changes(self, other: "Identity") -> dict:
+        """Compare recorded identifiers. Keep assigned and observed starts separate."""
+        return {
+            "baseline_engine": self.engine,
+            "candidate_engine": other.engine,
+            "policy_changed": self.policy != other.policy
+            or self.checkpoint_revision != other.checkpoint_revision,
+            "checkpoint_changed": self.checkpoint_revision != other.checkpoint_revision,
+            "seed_changed": self.seed != other.seed,
+            "engine_changed": self.simulator != other.simulator,
+            "simulator_changed": (self.simulator, self.version)
+            != (other.simulator, other.version),
+            "version_changed": self.version != other.version,
+            "environment_changed": self.environment != other.environment,
+            "configuration_changed": self.configuration != other.configuration,
+            "scene_changed": self.assigned_scene != other.assigned_scene,
+            "start_changed": self.assigned_start != other.assigned_start,
+            "recorded_scene_changed": self.scene != other.scene,
+            "recorded_start_changed": self.start != other.start,
+        }
 
 
-def _sample_curve(steps, values, buckets, event=None, *, exact=False):
+def _sample_curve(steps, values, buckets, event=None, *, exact=False, limit=None):
     """Retain extrema and the first offending step, without resampling the clock."""
     indices = {0, len(values) - 1}
     if event:
         indices.update(np.flatnonzero(steps == event.step)[:1])
+        if limit is not None:
+            # Preserve both sides of brief excursions, including returns. A
+            # straight line from a peak to the last frame can hide a recovery.
+            above = values > limit
+            edges = np.flatnonzero(above[1:] != above[:-1])
+            for edge in edges[:16]:
+                indices.update((int(edge), int(edge + 1)))
+            buckets = max(16, buckets)
     finite = np.flatnonzero(np.isfinite(values))
     for block in np.array_split(finite, min(buckets, len(finite)) or 1):
         if len(block):
@@ -151,8 +213,11 @@ class Evidence:
             data["completion_failed_step"] = report.completion_failed_step
             if self.terminal_task is not None:
                 data["planned_samples"] = self.terminal_task.steps
-                data["early_success_key"] = self.terminal_task.early_success_key
-                data["end"] = asdict(self.end) if self.end else None
+                if self.terminal_task.stop_on_success:
+                    data["stop_on_success"] = True
+                else:
+                    data["early_success_key"] = self.terminal_task.early_success_key
+                    data["end"] = asdict(self.end) if self.end else None
         if isinstance(report, TaskReport | libero.LiberoReport) and report.checks:
             checks = []
             for check in report.checks:
@@ -187,7 +252,15 @@ class Evidence:
                             budget,
                             check.first_observed,
                             exact=rule == "tilt_rad",
+                            limit=check.limit,
                         )
+                        if check.first_observed:
+                            above = values > check.limit
+                            item["samples_above_limit"] = int(above.sum())
+                            item["intervals_above_limit"] = int(above[0]) + int(
+                                np.count_nonzero(above[1:] & ~above[:-1])
+                            )
+                            item["above_limit_at_end"] = bool(above[-1])
             data["checks"] = checks
         if isinstance(report, libero.LiberoReport) and report.task_motion:
             task = report.task_motion
@@ -202,7 +275,9 @@ class Evidence:
             if samples and self.lift_mm is not None and len(self.lift_mm):
                 data["lift"] = _sample_curve(self.steps, self.lift_mm, samples)
         if samples and len(self.steps):
-            data["movement"] = _sample_curve(self.steps, self.mm, samples, event)
+            data["movement"] = _sample_curve(
+                self.steps, self.mm, samples, event, limit=self.limit_mm
+            )
         return data
 
 
@@ -254,6 +329,8 @@ def _libero_identity(path, rows):
     if type(run.get("quiet_steps")) is not int or run["quiet_steps"] < 25:
         raise ValueError("Missing settling evidence")
     policy = run["weights_sha256"]
+    if "revision" in run:
+        _required(run, ("revision",))
     if "camera_condition" in run:
         _required(run, ("camera_condition",))
         if (
@@ -263,6 +340,20 @@ def _libero_identity(path, rows):
         ):
             raise ValueError("Missing initial robot state")
         policy += "/" + run["camera_condition"]
+    # In a simulator comparison only the build may vary. Settling, resource
+    # usage and elapsed time are observations, not inputs to the policy.
+    observations = {
+        "mujoco",
+        "versions",
+        "quiet_steps",
+        "initial_robot_state",
+        "elapsed_seconds",
+        "peak_model_mib",
+        "peak_simulation_mib",
+        "reset_index",
+        "initial_state_sha256",
+        "seed",
+    }
     return Identity(
         "libero",
         _digest([run["platform"], engine]),
@@ -279,6 +370,16 @@ def _libero_identity(path, rows):
         policy,
         "MuJoCo " + engine["mujoco"],
         run["initial_state_sha256"],
+        simulator="MuJoCo",
+        version=engine["mujoco"],
+        environment=_digest(
+            [run["platform"], {k: v for k, v in engine.items() if k != "mujoco"}]
+        ),
+        configuration=_digest({k: v for k, v in run.items() if k not in observations}),
+        input_start=_digest([run["initial_state_sha256"], run["seed"], run["reset_index"]]),
+        seed=run["seed"],
+        checkpoint_revision=run.get("revision", run["weights_sha256"]),
+        initial_state_sha256=run["initial_state_sha256"],
     )
 
 
@@ -323,21 +424,53 @@ def _trace_identity(path, trace, upright=()):
             _digest([state, initial]),
             policy,
             "MuJoCo " + engine["mujoco"],
+            simulator="MuJoCo",
+            version=engine["mujoco"],
+            environment=_digest({k: v for k, v in engine.items() if k != "mujoco"}),
         )
     if (path / "context.json").is_file():
-        from .integration import CONTEXT_SCHEMA, Context
+        from .integration import CONTEXT_SCHEMA, Context, SimulationInputs
 
         info = json.loads((path / "context.json").read_text())
         if not isinstance(info, dict) or info.pop("schema", None) != CONTEXT_SCHEMA:
             raise ValueError("Unrecognized recording context")
+        if not info.get("version"):
+            raise ValueError("Unknown simulator version. Record the build in context.json")
+        if "inputs" in info:
+            if not isinstance(info["inputs"], dict):
+                raise ValueError("Invalid simulation inputs")
+            info["inputs"] = SimulationInputs(**info["inputs"])
         ctx = Context(**info)
+        inputs = ctx.inputs
+        # Preserve the v1 fingerprints for existing bundles. Additional source
+        # identities can only make the default matching rules stricter.
+        runtime = [ctx.engine, ctx.version, ctx.platform]
+        scene = [scenario, ctx.scene]
+        start = [initial, ctx.start, ctx.seed]
+        if inputs:
+            runtime.append(inputs.configuration_sha256)
+            scene.append(inputs.scene_sha256)
+            start.append(inputs.start_sha256)
         return Identity(
             "task" if isinstance(trace.scenario, Task) else "recording",
-            _digest([ctx.engine, ctx.version, ctx.platform]),
-            _digest([scenario, ctx.scene]),
-            _digest([initial, ctx.start, ctx.seed]),
+            _digest(runtime),
+            _digest(scene),
+            _digest(start),
             ctx.policy,
             f"{ctx.engine} {ctx.version}",
+            simulator=ctx.engine,
+            version=ctx.version,
+            environment=_digest(ctx.platform),
+            configuration=inputs.configuration_sha256 if inputs else None,
+            input_scene=_digest([scenario, inputs.scene_sha256]) if inputs else None,
+            input_start=_digest([inputs.start_sha256, ctx.seed]) if inputs else None,
+            seed=ctx.seed,
+            checkpoint_revision=ctx.checkpoint_revision,
+            initial_state_sha256=inputs.start_sha256
+            if inputs
+            else ctx.start
+            if re.fullmatch("[0-9a-f]{64}", ctx.start)
+            else None,
         )
     if not isinstance(trace.scenario, Task) and trace.source.startswith("synthetic/"):
         return Identity(
@@ -356,7 +489,7 @@ def inspect_episode(
     rules = upright_rules(upright)
     if (path / "libero.json").is_file():
         if rules:
-            raise ValueError("Upright checks require a v2 or v3 Task recording")
+            raise ValueError("Upright checks require a v2, v3 or v4 Task recording")
         libero_report = libero.rescore(path)
         peak = libero_report.max_displacement
         body = libero_report.first_body or (peak.body if peak else libero.BODIES[1])
@@ -401,7 +534,8 @@ def inspect_episode(
         poses=trace.samples if isinstance(scenario, Task) else None,
         completion_id=scenario.completion_id if isinstance(scenario, Task) else None,
         terminal_task=scenario
-        if isinstance(scenario, Task) and scenario.early_success_key
+        if isinstance(scenario, Task)
+        and (scenario.early_success_key or scenario.stop_on_success)
         else None,
         end=trace.end,
     )

@@ -19,9 +19,15 @@ inputs:
   min-pairs:
     description: Minimum number of matched cases
     default: "1"
+  mode:
+    description: Use policy for a fixed simulator or simulator for a controlled version change
+    default: policy
+  follow-up-seconds:
+    description: Require this many seconds of follow-up observations on every successful Task
+    default: ""
   upright:
     description: >-
-      For v2 or v3 Task recordings, replace rotation with tilt from local +Z to
+      For v2, v3 or v4 Task recordings, replace rotation with tilt from local +Z to
       world +Z. Enter one body name and limit in radians per line, e.g. bottle 0.2
     default: ""
   clip:
@@ -54,6 +60,8 @@ runs:
         CANDIDATE: ${{ inputs.candidate }}
         RULE: ${{ inputs.gate }}
         MINIMUM: ${{ inputs.min-pairs }}
+        COMPARISON_MODE: ${{ inputs.mode }}
+        FOLLOW_UP_SECONDS: ${{ inputs.follow-up-seconds }}
         UPRIGHT: ${{ inputs.upright }}
         CLIP: ${{ inputs.clip }}
         INSTALL: ${{ inputs.install }}

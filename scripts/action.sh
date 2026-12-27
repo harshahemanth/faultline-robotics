@@ -12,6 +12,10 @@ elif [[ "$INSTALL" != false ]]; then
   exit 2
 fi
 args=(compare --gate "$RULE" --min-pairs "$MINIMUM" --out "$work/report")
+args+=(--mode="${COMPARISON_MODE:-policy}")
+if [[ -n "${FOLLOW_UP_SECONDS:-}" ]]; then
+  args+=(--follow-up-seconds="$FOLLOW_UP_SECONDS")
+fi
 # Keep each body and limit as separate arguments. Split on the final space
 # so a body name can contain spaces. The CLI validates the name and limit.
 while IFS= read -r line; do
@@ -42,6 +46,14 @@ import sys
 with open(sys.argv[1], encoding="utf-8") as stream:
     report = json.load(stream)
 counts = {**report["counts"], "paired": report["paired"], "total": report["total"]}
+completion = report["transitions"]["completion"]
+counts.update(completion_lost=completion["lost"], completion_gained=completion["gained"])
+if report["mode"] == "simulator" and report["paired"]:
+    pair = next(row for row in report["cases"] if not row.get("problem"))
+    counts.update(simulator=True, baseline_version=pair["identity"]["version"],
+                  candidate_version=pair["candidate_identity"]["version"])
+if report["follow_up_seconds"] is not None:
+    counts["follow_up_seconds"] = report["follow_up_seconds"]
 for row in sorted(report["cases"], key=lambda r: r["change"] != "regressed"):
     if row.get("problem"):
         continue

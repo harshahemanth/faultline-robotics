@@ -1,8 +1,16 @@
 """Score manipulation traces at physics-step resolution."""
 
 from .compare import compare
+from .follow_up import FollowUp, FollowUpRecorder, inspect_follow_up
 from .gymnasium_recorder import GymnasiumRecorder
-from .integration import Context, LeRobotPolicy, MujocoRecorder, capture_isaac, evaluate_mujoco
+from .integration import (
+    Context,
+    LeRobotPolicy,
+    MujocoRecorder,
+    SimulationInputs,
+    capture_isaac,
+    evaluate_mujoco,
+)
 from .reporting import save_report
 from .robosuite_recorder import RobosuiteRecorder
 from .scoring import MotionCheck, Outcome, Report, TaskReport, score
@@ -22,6 +30,8 @@ from .upright import Upright, stays_upright
 __all__ = [
     "Context",
     "EpisodeEnd",
+    "FollowUp",
+    "FollowUpRecorder",
     "GymnasiumRecorder",
     "LeRobotPolicy",
     "MotionCheck",
@@ -32,6 +42,7 @@ __all__ = [
     "Report",
     "RobosuiteRecorder",
     "Scenario",
+    "SimulationInputs",
     "Task",
     "TaskRecorder",
     "TaskReport",
@@ -40,6 +51,7 @@ __all__ = [
     "capture_isaac",
     "compare",
     "evaluate_mujoco",
+    "inspect_follow_up",
     "load",
     "save",
     "save_report",

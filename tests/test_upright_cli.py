@@ -115,7 +115,7 @@ def test_tilt_regression_survives_different_verified_endings(tmp_path, capsys):
 def test_unsupported_recordings_never_silently_ignore_the_override(bottles, capsys):
     libero = Path(__file__).resolve().parents[1] / "examples/libero/3.3.7"
     assert main(["rescore", str(libero / "A/reset-03"), *bottles]) == 2
-    assert "v2 or v3 Task" in capsys.readouterr().err
+    assert "v2, v3 or v4 Task" in capsys.readouterr().err
     assert main(["compare", str(libero / "A"), str(libero / "B"), *bottles, "--json"]) == 2
     assert json.loads(capsys.readouterr().out)["verdict"] == "INSUFFICIENT_DATA"
 

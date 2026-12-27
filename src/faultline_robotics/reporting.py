@@ -27,6 +27,12 @@ def _evidence(row):
     if row.get("problem"):
         return row["problem"]
     after = row["candidate"]
+    if (
+        after.get("stop_on_success")
+        and after["completion"] == "FAIL"
+        and not after["first_observed"]
+    ):
+        return f"Candidate timed out after {after['samples'] - 1} physics steps"
     if after["completion"] == "FAIL" and not after["first_observed"]:
         if after.get("completion_failed_step") is not None:
             return (
@@ -54,11 +60,40 @@ def _evidence(row):
         return f"{side} {event['body']} at {event['seconds']:.4f} s (step {event['step']}), {metric}"
     if row["baseline"]["completion"] == "FAIL":
         return "Only the candidate completed the task"
+    if after.get("follow_up") or row["baseline"].get("follow_up"):
+        return "Both completed the primary task within limits"
     return "Both checks passed"
 
 
 def _detail(row):
     details = [_evidence(row)]
+    if row.get("problem") and (context := row.get("changes")):
+        if context["simulator_changed"]:
+            details.append(f"{context['baseline_engine']} to {context['candidate_engine']}")
+        changed = [
+            label
+            for key, label in (
+                ("policy_changed", "policy"),
+                ("environment_changed", "environment"),
+                ("configuration_changed", "configuration"),
+                ("scene_changed", "scene or rules"),
+                ("start_changed", "start or seed"),
+            )
+            if context[key]
+        ]
+        if changed:
+            details.append("Also changed " + ", ".join(changed))
+    if not row.get("problem"):
+        for name in ("baseline", "candidate"):
+            follow = row[name].get("follow_up")
+            if follow and follow["first_loss_step"] is not None:
+                ending = "recovered by the end" if follow["at_end"] else "still lost at the end"
+                details.append(
+                    f"{name.capitalize()} lost completion after {follow['first_loss_s']:g} s "
+                    f"(step {follow['first_loss_step']}), {ending}"
+                )
+        if row.get("matched_on") == "assigned" and row["changes"]["recorded_start_changed"]:
+            details.append("Same assigned reset, different recorded start")
     for change, label in (("regressed", "New failure"), ("improved", "Cleared")):
         changed = [
             f"{item['body']} {item['rule'].split('_')[0]}"
@@ -77,6 +112,56 @@ def _detail(row):
     return " · ".join(details)
 
 
+def _escape(value):
+    # Avoid mentions, links and HTML from user data in PR summaries.
+    return html.escape(re.sub(r"[^\w .,:/+()<>·-]", " ", _clean(value)[:280]))
+
+
+def _highlights(report):
+    matched = [row for row in report["cases"] if not row.get("problem")]
+    lines = []
+    if report.get("mode") == "simulator" and matched:
+        changes = matched[0]["changes"]
+        lines.append(
+            f"**Simulator comparison** · {_escape(changes['baseline_engine'])} → "
+            f"{_escape(changes['candidate_engine'])} · Same policy ID"
+        )
+        revision = matched[0]["identity"].get("checkpoint_revision")
+        if revision:
+            lines.append("Checkpoint " + _escape(revision[:12]))
+    completion = report.get("transitions", {}).get("completion")
+    if completion and (completion["changed"] or lines):
+        lines.append(
+            f"Task outcomes changed on {completion['changed']} of {completion['paired']} starts "
+            f"· {completion['lost']} lost · {completion['gained']} gained"
+        )
+    if matched and (
+        report.get("mode") == "simulator" or report.get("follow_up_seconds") is not None
+    ):
+        c = report["counts"]
+        shares = []
+        for side in ("baseline", "candidate"):
+            total = c[side + "_completion_passed"]
+            failed = c[side + "_completed_with_motion_failure"]
+            shares.append(f"{failed}/{total} {side}" if total else f"no {side} successes")
+        lines.append("Motion failures among completed tasks · " + " · ".join(shares))
+    if report.get("follow_up_seconds") is not None:
+        c = report["counts"]
+        seconds = report["follow_up_seconds"]
+        lines.append(
+            f"**Follow-up over {seconds:g} s** · "
+            + _escape(report["procedure"] or "No matched successes")
+        )
+        for side in ("baseline", "candidate"):
+            checked = c[side + "_follow_up_checked"]
+            if checked:
+                lines.append(
+                    f"{side.capitalize()} lost completion on {c[side + '_follow_up_failed']} of "
+                    f"{checked} successful tasks · {c[side + '_lost_at_end']} incomplete at {seconds:g} s"
+                )
+    return ["", *[line + "  " for line in lines]] if lines else []
+
+
 def markdown(report):
     c = report["counts"]
     warnings = []
@@ -92,6 +177,7 @@ def markdown(report):
         f"{c['inconclusive']} inconclusive",
         f"Gate `{report['gate']}` · "
         f"{c['candidate_failed']} candidate failure{'s' if c['candidate_failed'] != 1 else ''} across matched cases",
+        *_highlights(report),
         "",
         "| Matched cases | Baseline | Candidate |",
         "| --- | ---: | ---: |",
@@ -105,13 +191,9 @@ def markdown(report):
         "| --- | --- | --- |",
     ]
 
-    # Keep the PR summary bounded and avoid mentions, links and HTML from user data.
-    def escape(value):
-        return html.escape(re.sub(r"[^\w .,:/+()<>·-]", " ", _clean(value)[:280]))
-
     rank = ["regressed", "inconclusive", "still_failing", "improved", "unchanged"]
     for row in sorted(report["cases"], key=lambda r: rank.index(r["change"]))[:20]:
-        lines.append(f"| {escape(row['case'])} | {row['change']} | {escape(_detail(row))} |")
+        lines.append(f"| {_escape(row['case'])} | {row['change']} | {_escape(_detail(row))} |")
     if report["total"] > 20:
         lines.extend(["", "Showing 20 cases. See the full report for all results."])
     return "\n".join(lines) + "\n"
@@ -125,7 +207,8 @@ def junit(report):
         if row.get("problem"):
             ET.SubElement(test, "error", message=detail)
         elif row["change"] == "regressed" or (
-            report["gate"] == "all" and row["candidate"]["verdict"] == "FAIL"
+            report["gate"] == "all"
+            and row["candidate"].get("gate_verdict", row["candidate"]["verdict"]) == "FAIL"
         ):
             ET.SubElement(test, "failure", message=detail)
         ET.SubElement(test, "system-out").text = detail
@@ -157,7 +240,7 @@ def add_upright(parser):
         action="append",
         nargs=2,
         metavar=("BODY", "MAX_TILT_RAD"),
-        help="For a v2 or v3 Task, replace this body's full rotation check with a tilt limit "
+        help="For a v2, v3 or v4 Task, replace this body's full rotation check with a tilt limit "
         "in radians between local +Z and world +Z. Repeat for more bodies.",
     )
 
@@ -167,6 +250,16 @@ def parse_upright(args):
         stays_upright(body, max_tilt=float(limit))
         for body, limit in (getattr(args, "upright", None) or ())
     ]
+
+
+def add_follow_up(parser):
+    parser.add_argument(
+        "--follow-up-seconds",
+        type=float,
+        metavar="SECONDS",
+        help="Require each successful Task to stay complete at every control boundary "
+        "for this duration. Missing follow-up evidence blocks the gate.",
+    )
 
 
 def add_compare(commands):
@@ -180,6 +273,14 @@ def add_compare(commands):
     p.add_argument("candidate", type=Path)
     add_gate(p)
     add_upright(p)
+    add_follow_up(p)
+    p.add_argument(
+        "--mode",
+        choices=("policy", "simulator"),
+        default="policy",
+        help="policy requires matching builds. simulator requires different versions "
+        "of the same engine, with unchanged policy and matched inputs.",
+    )
     p.add_argument("--workers", type=int, default=1)
     p.add_argument("--min-pairs", type=int, default=1)
     p.add_argument(
@@ -219,6 +320,8 @@ def run_compare(args):
         args.baseline,
         args.candidate,
         gate=args.gate,
+        mode=args.mode,
+        follow_up_seconds=args.follow_up_seconds,
         min_pairs=args.min_pairs,
         workers=args.workers,
         upright=parse_upright(args),
